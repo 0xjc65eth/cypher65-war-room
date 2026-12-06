@@ -90,6 +90,11 @@ def get_db():
 SCHEMA_VERSION = CURRENT_SCHEMA_VERSION
 
 
+def schema_revision_may_advance(failures) -> bool:
+    """Record the current revision only after every migration step ran."""
+    return not failures
+
+
 def _record_schema_version(conn):
     """Upsert the current schema version + boot timestamp. Safe on legacy
     DBs (table is created if missing)."""
@@ -118,6 +123,7 @@ def init_db():
 
     conn = get_db()
     c = conn.cursor()
+    migration_failures = []
     c.execute(
         """CREATE TABLE IF NOT EXISTS snapshots (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -163,6 +169,7 @@ def init_db():
                 c.execute(f"ALTER TABLE snapshots ADD COLUMN {_col} {_def}")
                 log.info("[migrate] added snapshots.%s column", _col)
             except Exception as e:
+                migration_failures.append(f"snapshots.{_col}")
                 log.warning("[migrate] could not add snapshots.%s: %s", _col, e)
     c.execute(
         """CREATE TABLE IF NOT EXISTS highest_diff_events (
@@ -267,6 +274,7 @@ def init_db():
             )
             log.info("[migrate] added proximity_history.tenant_id column")
         except sqlite3.Error as e:
+            migration_failures.append("proximity_history.tenant_id")
             log.warning("[migrate] could not add proximity_history.tenant_id: %s", e)
     # NOTE: achievements (milestones) are computed in-memory per poll from
     # session_share_count / worker best-difficulty / worker uptime. No DB
@@ -391,6 +399,7 @@ def init_db():
             )
             log.info("[migrate] added tenant_id to best_diff_history")
     except Exception as e:
+        migration_failures.append("best_diff_history.tenant_id")
         log.warning("[migrate] could not add tenant_id to best_diff_history: %s", e)
     c.execute(
         "CREATE INDEX IF NOT EXISTS idx_best_diff_history_ts ON best_diff_history(ts)"
@@ -568,6 +577,7 @@ def init_db():
                 )
                 log.info("[migrate] added tenant_id to %s", table_name)
         except Exception as e:
+            migration_failures.append(f"{table_name}.tenant_id")
             log.warning("[migrate] could not add tenant_id to %s: %s", table_name, e)
     try:
         c.execute(
@@ -580,8 +590,9 @@ def init_db():
             "CREATE INDEX IF NOT EXISTS idx_axe_telemetry_tenant_device_ts "
             "ON axe_telemetry(tenant_id, device_id, ts DESC, id DESC)"
         )
-    except Exception:
-        pass
+    except Exception as e:
+        migration_failures.append("axe_fleet.tenant_indexes")
+        log.warning("[migrate] axe fleet tenant indexes failed: %s", e)
 
     # ── Fase 4 · B2: tenants + users tables ──
     c.execute(
@@ -608,6 +619,7 @@ def init_db():
                 c.execute(f"ALTER TABLE tenants ADD COLUMN {col} {col_def}")
                 log.info("[migrate] added %s to tenants", col)
     except Exception as e:
+        migration_failures.append("tenants.columns")
         log.warning("[migrate] could not migrate tenants table: %s", e)
 
     # ── Fase 4 · B3: provision the operator's own tenant (self-host) ──
@@ -629,6 +641,7 @@ def init_db():
         # not be changed inside a transaction" if one is still open.
         conn.commit()
     except Exception as e:
+        migration_failures.append("tenants.default")
         log.warning("[migrate] could not provision default tenant: %s", e)
 
     # ── Fase 4 · B3: structured audit log (multi-tenant) ──
@@ -686,6 +699,7 @@ def init_db():
     try:
         _doc_feedback.ensure_table()
     except Exception as e:
+        migration_failures.append("doc_feedback")
         log.warning("[migrate] doc_feedback init failed: %s", e)
 
     # ── Observability (Issue #176): local error-rate sampler table ──
@@ -694,6 +708,7 @@ def init_db():
     try:
         _error_tracker.ensure_table(conn)
     except Exception as e:
+        migration_failures.append("error_metrics")
         log.warning("[migrate] error_metrics init failed: %s", e)
 
     # Issue #202: WARNING/degradation bucket — every WARNING record (including
@@ -702,6 +717,7 @@ def init_db():
     try:
         _error_tracker.ensure_degradation_table(conn)
     except Exception as e:
+        migration_failures.append("degradation_metrics")
         log.warning("[migrate] degradation_metrics init failed: %s", e)
 
     # ── CFO: PRO conversion telemetry (funnel + LTV/CAC) ──
@@ -710,12 +726,14 @@ def init_db():
     try:
         _conversion.ensure_table()
     except Exception as e:
+        migration_failures.append("conversion_events")
         log.warning("[migrate] conversion_events init failed: %s", e)
 
     # ── Beta: self-hosted usage analytics (boot, module, time) ──
     try:
         _beta_analytics.ensure_table()
     except Exception as e:
+        migration_failures.append("beta_analytics")
         log.warning("[migrate] beta_analytics init failed: %s", e)
 
     # ── Fase 4 · B2: add tenant_id to alerts/automations/core tables ──
@@ -735,6 +753,7 @@ def init_db():
                 )
                 log.info("[migrate] added tenant_id to %s", table_name)
         except Exception as e:
+            migration_failures.append(f"{table_name}.tenant_id")
             log.warning("[migrate] could not add tenant_id to %s: %s", table_name, e)
     try:
         c.execute("CREATE INDEX IF NOT EXISTS idx_alerts_tenant ON alerts(tenant_id)")
@@ -744,8 +763,9 @@ def init_db():
         c.execute(
             "CREATE INDEX IF NOT EXISTS idx_automation_rules_tenant ON automation_rules(tenant_id)"
         )
-    except Exception:
-        pass  # ── WAL mode for better concurrent read/write ──
+    except Exception as e:
+        migration_failures.append("alerts.tenant_indexes")
+        log.warning("[migrate] alert tenant indexes failed: %s", e)
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("PRAGMA synchronous=NORMAL")
     c.execute("PRAGMA cache_size=-8000")  # 8MB cache
@@ -753,8 +773,23 @@ def init_db():
     from services.rental_evidence import ensure_schema as ensure_rental_evidence_schema
 
     ensure_rental_evidence_schema(conn)
-    # Stamp the schema revision so the DB layout is verifiable (audit #5).
-    _record_schema_version(conn)
+    # The revision is evidence that this boot's migration steps ran.
+    # A warned ALTER must not leave the current version recorded.
+    if schema_revision_may_advance(migration_failures):
+        _record_schema_version(conn)
+    else:
+        log.warning(
+            "[migrate] schema version %s not recorded after %s failed step(s)",
+            SCHEMA_VERSION,
+            len(migration_failures),
+        )
+        try:
+            c.execute(
+                "DELETE FROM schema_version WHERE version = ?",
+                (SCHEMA_VERSION,),
+            )
+        except sqlite3.Error as e:
+            log.warning("[migrate] could not clear current schema version: %s", e)
     conn.commit()
     conn.close()
 
