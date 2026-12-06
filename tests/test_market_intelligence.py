@@ -289,6 +289,23 @@ class TestOpportunitiesEnrichment:
             )
 
         monkeypatch.setattr("app._opp_scan", fake_scan)
+        monkeypatch.setattr(
+            "services.state.latest_snapshot",
+            {"network": {}},
+        )
+        missing = client.get("/api/opportunities")
+        assert missing.status_code == 200
+        missing_opps = missing.get_json()["opportunities"]
+        assert len(missing_opps) == 2
+        for opp in missing_opps:
+            assert opp["metrics"]["status"] == "NO_DATA"
+            assert opp["metrics"]["score"] is None
+            assert opp["metrics"]["network_hashrate"] != 6e20
+
+        monkeypatch.setattr(
+            "services.state.latest_snapshot",
+            {"network": {"hashrate": 6e20}},
+        )
         res = client.get("/api/opportunities")
         assert res.status_code == 200
         data = res.get_json()
@@ -296,8 +313,8 @@ class TestOpportunitiesEnrichment:
         assert len(opps) == 2
         for o in opps:
             assert "metrics" in o
-            assert "score" in o["metrics"]
-        # Should be sorted descending by score.
+            assert isinstance(o["metrics"]["score"], (int, float))
+        # A real network sample sorts descending by score.
         assert opps[0]["metrics"]["score"] >= opps[1]["metrics"]["score"]
 
 

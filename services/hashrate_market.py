@@ -342,20 +342,28 @@ def compute_metrics(
     Revenue is estimated from the rented hashrate's share of the network
     times the daily block reward. It is a rough expected value only.
 
-    ``network_hashrate`` MUST be a value already resolved against the
-    shared Metric Provenance Contract. Callers MUST NOT pass raw API
-    values here: a missing network hashrate is reported as 0 and the
-    caller records how the value was obtained, so this function can never
-    silently turn a real 0 into 600 EH/s.
+    A missing or non-positive network hashrate is ``NO_DATA``. This sum
+    does not substitute a standing network estimate.
     """
-    supplied = network_hashrate if network_hashrate is not None else 0.0
-    net_hr = supplied if supplied > 0 else DEFAULT_NETWORK_HASHRATE
-    if network_hashrate is None:
-        network_hashrate_source = "UNKNOWN"
-    elif supplied > 0:
-        network_hashrate_source = "LIVE"
-    else:
-        network_hashrate_source = "FALLBACK"
+    try:
+        supplied = float(network_hashrate)
+    except (TypeError, ValueError):
+        supplied = 0.0
+    if not math.isfinite(supplied) or supplied <= 0:
+        return {
+            "status": "NO_DATA",
+            "score": None,
+            "roi": None,
+            "estimated_cost_btc": None,
+            "estimated_revenue_btc": None,
+            "expected_value_btc": None,
+            "risk_level": None,
+            "network_hashrate": None,
+            "network_hashrate_source": "NO_DATA",
+            "duration_days": offer.duration_days or 1.0,
+        }
+    net_hr = supplied
+    network_hashrate_source = "LIVE"
 
     hashrate_hps = offer.hashrate * 1e12
     daily_revenue_btc = (hashrate_hps / net_hr) * BLOCKS_PER_DAY * BTC_BLOCK_REWARD
@@ -394,11 +402,11 @@ def compute_metrics(
 
 
 def _source_for_network_hashrate(network_hashrate: Optional[float]) -> str:
-    """Match the Metric Contract's network-hashrate provenance values.
+    """Label the caller's network sample.
 
-    LIVE when a real network sample is present, FALLBACK when this module
-    had to substitute the 600 EH/s default, UNKNOWN when nothing was
-    supplied at all.
+    LIVE when a positive sample is present, FALLBACK when the caller
+    supplied a non-positive number, UNKNOWN when nothing was supplied.
+    The label does not invent a network hashrate.
     """
     if network_hashrate is None:
         return "UNKNOWN"
@@ -410,11 +418,9 @@ def score_offer(
 ) -> Dict[str, Any]:
     """Convenience wrapper: full dict of offer + metrics.
 
-    ``network_hashrate`` follows the same contract as compute_metrics:
-    LIQUE, UNKNOWN, or FALLBACK. When the caller passes a real sample
-    from snapshot, the score uses it and advertises LIVE; when only the
-    600 EH/s default is available, the score is still computed but the
-    payload says FALLBACK and the frontend must render it as estimated.
+    A positive ``network_hashrate`` is scored and labeled LIVE. A missing
+    sample is labeled UNKNOWN and the metrics stay NO_DATA. A non-positive
+    sample is labeled FALLBACK and the metrics stay NO_DATA.
     """
     return {
         "id": f"{offer.provider}_{offer.price_per_th_day:.6f}",
@@ -760,13 +766,7 @@ def _valid_market_offer(offer: Any) -> bool:
     if price <= 0 or hashrate <= 0 or duration <= 0 or fee_pct < 0:
         return False
     cost = hashrate * price * duration * (1 + fee_pct / 100)
-    revenue = (
-        (hashrate * 1e12 / DEFAULT_NETWORK_HASHRATE)
-        * BLOCKS_PER_DAY
-        * BTC_BLOCK_REWARD
-        * duration
-    )
-    return math.isfinite(cost) and math.isfinite(revenue)
+    return math.isfinite(cost)
 
 
 def build_market_intelligence(
@@ -954,42 +954,29 @@ def build_market_intelligence(
     real_offers = [offer for offer in normalized.values() if not offer.estimated]
     scored = []
     for offer in real_offers:
-        metrics = compute_metrics(offer, None)
-        try:
-            cost = (
-                float(offer.hashrate)
-                * float(offer.price_per_th_day)
-                * float(offer.duration_days or 1.0)
-                * (1 + float(offer.fee_pct) / 100)
-            )
-            revenue = (
-                float(offer.hashrate)
-                * 1e12
-                / DEFAULT_NETWORK_HASHRATE
-                * BLOCKS_PER_DAY
-                * BTC_BLOCK_REWARD
-                * float(offer.duration_days or 1.0)
-            )
-            roi = (revenue - cost) / cost if cost > 0 else 0.0
-            metrics["score"] = round(roi * 100, 2) if math.isfinite(roi) else 0.0
-        except (TypeError, ValueError, OverflowError, ZeroDivisionError):
-            metrics["score"] = 0.0
-        scored.append((offer, metrics))
+        # No network sample is available on this path. The score stays
+        # NO_DATA instead of a sum against a standing network estimate.
+        scored.append((offer, compute_metrics(offer, None)))
     cheapest = (
         min(scored, key=lambda pair: (pair[0].price_per_th_day, pair[0].provider))
         if scored
         else None
     )
+    scored_with_value = [
+        pair
+        for pair in scored
+        if isinstance(pair[1].get("score"), (int, float))
+    ]
     best_score = (
         max(
-            scored,
+            scored_with_value,
             key=lambda pair: (
                 pair[1]["score"],
                 -pair[0].price_per_th_day,
                 pair[0].provider,
             ),
         )
-        if scored
+        if scored_with_value
         else None
     )
     freshest = min(

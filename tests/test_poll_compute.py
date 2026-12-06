@@ -463,6 +463,40 @@ def test_profitability_rental_mode_costs_subtracted():
     assert p["pool_net_usd_per_day"] is not None
     assert p["rental_net_usd_per_day"] is not None
     assert "no hashrate" not in p
+    assert p["cost_rental_usd_per_th_day"] == pytest.approx(1.0)
+
+
+def test_modeled_rental_fiat_may_be_negative():
+    """A losing rental model stays negative. It is not clamped to zero."""
+    worker = {"hashrate": 100e12}
+    p, _, _ = compute_profitability(
+        worker, 5000e15, _prices(usd=100000),
+        {}, 1e-8, {"ts": 0, "data": None},
+        {"cost_mode": "rental", "rental_usd_per_th_day": 50.0,
+         "power_kwh_usd": 0.10, "power_watts": 0,
+         "btc_block_reward": 3.125, "btc_avg_tx_fee": 0.05,
+         "pool_fee_pct": 1.5, "orphan_rate_pct": 0.5,
+         "active_currency": "USD"},
+    )
+    assert p["fiat_per_day_rental"]["USD"] < 0
+    assert p["fiat_per_month_rental"]["USD"] == pytest.approx(
+        p["fiat_per_day_rental"]["USD"] * 30, abs=0.05
+    )
+    assert p["net_btc_per_day_rental"] < 0
+
+
+def test_cost_badge_inputs_stay_absent_without_power_and_tariff():
+    p, _, _ = compute_profitability(
+        {"hashrate": 100e12}, 5000e15, _prices(),
+        {}, 1e-8, {"ts": 0, "data": None},
+        {"cost_mode": "none", "btc_block_reward": 3.125,
+         "btc_avg_tx_fee": 0.05, "pool_fee_pct": 1.5,
+         "orphan_rate_pct": 0.5, "power_watts": 0,
+         "rental_usd_per_th_day": 0, "active_currency": "USD"},
+    )
+    assert p["cost_power_watts"] == 0
+    assert p["cost_tariff_per_kwh"] is None
+    assert p["cost_rental_usd_per_th_day"] is None
 
 
 def test_profitability_power_mode_cost_label():
@@ -476,6 +510,8 @@ def test_profitability_power_mode_cost_label():
     )
     assert p["cost_mode"] == "power"
     assert "500W" in p["cost_label"]
+    assert p["cost_power_watts"] == 500
+    assert p["cost_tariff_per_kwh"] == pytest.approx(0.12)
     # Power cost = 0.5 kW × 24h × $0.12
     assert p["cost_per_day_usd"] == pytest.approx(0.5 * 24 * 0.12, abs=0.001)
 

@@ -2699,11 +2699,7 @@ def _compute_proximity(worker, current_difficulty, net_hashrate, ts):
                     _human_secs_long(expected_secs) if expected_secs else "—"
                 ),
                 "blocks_per_year": blocks_per_year,
-                "chance_per_share_label": (
-                    f"~1 in {_human_int(net_diff / best_diff_raw)}"
-                    if best_diff_raw
-                    else "—"
-                ),
+                "chance_per_share_label": None,
                 "chance_per_share_pct": (
                     (best_diff_raw / net_diff) if best_diff_raw and net_diff else 0.0
                 ),  # decimal for frontend
@@ -6211,10 +6207,13 @@ def api_opportunities():
         )
         for opp in opportunities
     ]
-    enriched.sort(
-        key=lambda o: (o.get("metrics") or {}).get("score", 0.0),
-        reverse=True,
-    )
+    def _score_key(opp):
+        score = (opp.get("metrics") or {}).get("score")
+        if isinstance(score, (int, float)) and score == score:
+            return (1, float(score))
+        return (0, 0.0)
+
+    enriched.sort(key=_score_key, reverse=True)
 
     return jsonify(_opp_build_response(enriched, scan_stats))
 

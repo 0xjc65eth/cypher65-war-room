@@ -423,14 +423,32 @@ class TestProbabilityErrorHandling:
         resp = client.get(f"{self.ENDPOINT}?hashrate=abc")
         assert resp.status_code == 400
 
-    def test_network_hashrate_zero_passed_through(self, client, mock_snapshot):
-        """When network_hashrate=0 is passed, it overrides snapshot (no default)."""
+    def test_network_hashrate_zero_is_no_data(self, client, mock_snapshot):
+        """A zero network sample is NO_DATA, not a standing estimate."""
         resp = client.get(f"{self.ENDPOINT}?hashrate=100000000000000&network_hashrate=0")
-        # Even with network_hr=0, the endpoint will calculate (network_hashrate=0 in response)
-        # The endpoint passes the query param through — 0 is used as-is
         assert resp.status_code == 200
         data = resp.get_json()
-        assert data["network_hashrate"] == 0.0
+        assert data["status"] == "NO_DATA"
+        assert data["network_hashrate"] is None
+        assert data["user_hashrate"] == 100_000_000_000_000.0
+        assert "scenarios" not in data
+
+    def test_snapshot_without_network_is_no_data(self, client, monkeypatch):
+        """A snapshot that omits network hashrate must not become 6e20."""
+        import services.state as _state
+
+        monkeypatch.setattr(
+            _state,
+            "latest_snapshot",
+            {"worker": {"hashrate": 100e12}, "network": {"hashrate": 0}},
+        )
+        resp = client.get(f"{self.ENDPOINT}?hashrate=100000000000000")
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["status"] == "NO_DATA"
+        assert data["network_hashrate"] is None
+        assert data["network_hashrate"] != 6e20
+        assert "scenarios" not in data
 
     def test_hashrate_as_float_string(self, client, mock_snapshot):
         """Hashrate as a float string should be accepted."""
@@ -475,3 +493,19 @@ class TestProbabilityErrorHandling:
             assert ep["expected_blocks"] == pytest.approx(
                 dp["expected_blocks"], abs=1e-3
             )
+
+
+def test_snapshot_reader_keeps_a_missing_network_missing(monkeypatch):
+    import services.state as _state
+    from services.probability_engine import _get_snapshot_hashrate
+
+    monkeypatch.setattr(
+        _state,
+        "latest_snapshot",
+        {"worker": {"hashrate": 100e12}, "network": {}},
+    )
+    snap = _get_snapshot_hashrate()
+    assert snap["user_hashrate"] == 100e12
+    assert snap["network_hashrate"] == 0.0
+    assert snap["network_status"] == "NO_DATA"
+    assert snap["network_hashrate"] != 6e20

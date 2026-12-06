@@ -13,30 +13,48 @@ from services.probability import (
 
 log = logging.getLogger("cypher65.probability")
 
-# Default network hashrate if API is unavailable (~600 EH/s for 2026)
-DEFAULT_NETWORK_HASHRATE = 6e20
+
+def _finite_positive(value: object) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if number != number or number <= 0:
+        return 0.0
+    return number
+
+
+def _missing_network(user_hr: float):
+    return jsonify(
+        {
+            "status": "NO_DATA",
+            "user_hashrate": user_hr,
+            "network_hashrate": None,
+        }
+    )
 
 
 def _get_snapshot_hashrate() -> dict:
-    """Try to read the current user hashrate and network hashrate from
-    the shared state (latest_snapshot). Returns defaults if unavailable."""
+    """Read user and network hashrate from the shared snapshot.
+
+    A missing network sample stays missing. It is not replaced by a
+    standing estimate.
+    """
     import services.state as _state
 
     snap = getattr(_state, "latest_snapshot", None) or {}
     worker = snap.get("worker") or {}
     net = snap.get("network") or {}
 
-    user_hr = float(worker.get("hashrate", 0) or 0)
-    net_hr = float(net.get("hashrate", 0) or 0)
-    net_diff = float(net.get("difficulty", 0) or 0)
-
-    if net_hr <= 0:
-        net_hr = DEFAULT_NETWORK_HASHRATE
+    user_hr = _finite_positive(worker.get("hashrate", 0))
+    net_hr = _finite_positive(net.get("hashrate", 0))
+    net_diff = _finite_positive(net.get("difficulty", 0))
 
     return {
         "user_hashrate": user_hr,
         "network_hashrate": net_hr,
         "network_difficulty": net_diff if net_diff > 0 else None,
+        "network_status": "LIVE" if net_hr > 0 else "NO_DATA",
     }
 
 
@@ -68,6 +86,8 @@ def register_probability_routes(app):
                     ),
                     400,
                 )
+            if network_hr <= 0:
+                return _missing_network(user_hr)
 
             result = calculate_block_probability(
                 user_hr, network_hr, duration, snap["network_difficulty"]
@@ -114,6 +134,8 @@ def register_probability_routes(app):
                     ),
                     400,
                 )
+            if network_hr <= 0:
+                return _missing_network(user_hr)
 
             # Three scenarios
             scenarios = {

@@ -50,7 +50,7 @@ def test_no_data_and_partial_provider_availability_are_distinct():
         "source": "api:braiins",
         "estimated": False,
         "cheapest": True,
-        "best_score": True,
+        "best_score": None,
         "freshest": True,
         "most_capacity": True,
     }
@@ -86,7 +86,7 @@ def test_rankings_are_deterministic_and_independent():
     assert intelligence["available_provider_count"] == 3
     assert intelligence["fresh_provider_count"] == 3
     assert intelligence["rankings"]["cheapest"] == "mrr"
-    assert intelligence["rankings"]["best_score"] == "mrr"
+    assert intelligence["rankings"]["best_score"] is None
     assert intelligence["rankings"]["freshest"] == "nicehash"
     assert intelligence["rankings"]["most_capacity"] == "nicehash"
     assert intelligence["providers"]["nicehash"]["freshest"] is True

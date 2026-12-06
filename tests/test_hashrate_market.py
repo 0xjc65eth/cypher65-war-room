@@ -750,17 +750,23 @@ class TestComputeMetrics:
         daily_rev = (1000e12 / self.KNOWN_NET_HR) * 144 * 3.125
         assert m["estimated_revenue_btc"] == pytest.approx(daily_rev * 7.0)
 
-    def test_network_hashrate_zero_fallsback_to_default(self):
-        """network_hashrate=0 → uses DEFAULT_NETWORK_HASHRATE."""
+    def test_network_hashrate_zero_is_no_data(self):
+        """network_hashrate=0 stays missing. It is not a standing estimate."""
         offer = self._offer()
         m = compute_metrics(offer, network_hashrate=0)
-        assert m["network_hashrate"] == 6e20
+        assert m["status"] == "NO_DATA"
+        assert m["network_hashrate"] is None
+        assert m["network_hashrate_source"] == "NO_DATA"
+        assert m["score"] is None
 
-    def test_network_hashrate_none_fallsback_to_default(self):
-        """network_hashrate=None → uses DEFAULT_NETWORK_HASHRATE."""
+    def test_network_hashrate_none_is_no_data(self):
+        """network_hashrate=None stays missing. It is not a standing estimate."""
         offer = self._offer()
         m = compute_metrics(offer, network_hashrate=None)
-        assert m["network_hashrate"] == 6e20
+        assert m["status"] == "NO_DATA"
+        assert m["network_hashrate"] is None
+        assert m["network_hashrate_source"] == "NO_DATA"
+        assert m["score"] is None
 
     def test_all_output_keys_present(self):
         """compute_metrics returns all expected keys."""
@@ -1101,7 +1107,9 @@ class TestPersistence:
         row = c.fetchone()
         assert row["provider"] == "braiins"
         assert row["hashrate"] == 1000.0
-        assert row["score"] is not None
+        # No network sample is attached on this path, so the stored score
+        # stays missing instead of a sum against a standing estimate.
+        assert row["score"] is None
 
     def test_persist_multiple_offers(self, conn):
         offers = [
