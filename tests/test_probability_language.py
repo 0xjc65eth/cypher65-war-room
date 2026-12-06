@@ -82,6 +82,8 @@ def test_mobile_and_commercial_copy_reject_countdown_and_profit_promises():
     assert "Past work does not change the next-hash odds" in mobile
     assert "These are not countdowns, progress or predictions" in readme
     assert "no profit promise" in readme
+    assert "1000+ tenants" not in readme
+    assert "the operator's own tenant" in readme
     assert "sem prazo ou contagem regressiva" in icps
 
 

@@ -34,7 +34,7 @@ fails, the UI shows a stale/offline badge with the last real cached value, never
 | **Auto-Pilot** | Read-only advisory review plus explicit automation rules with fail-closed arming, per-tenant action budget (rate limit), deadlock prevention and SafetyEngine-validated execution; accepting an advisory never dispatches an action |
 | **Alerts & Automations** | Rule engine with cooldowns, history, tenant-scoped persistence; Discord/Telegram webhooks |
 | **AI Operator** | Natural-language assistant over fleet, probability, market and metrics (DeepSeek/OpenAI, SSE streaming) |
-| **Multi-tenant** | JWT auth with tenant isolation for fleet, alerts, rentals, settings and exports (1000+ tenants) |
+| **Multi-tenant** | JWT auth with tenant isolation for fleet, alerts, rentals, settings and exports. A self-host deployment is the operator's own tenant. |
 | **Learning & Support** | Bitcoin whitepaper, free book library, cypherpunk support panel (BTC / Lightning / hashrate donations) |
 | **Mobile companion** | React Native app in [`mobile/`](mobile/) — Command, Fleet, Block, Market, **Rentals**, AI |
 
