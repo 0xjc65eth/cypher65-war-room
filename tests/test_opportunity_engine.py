@@ -193,6 +193,12 @@ class TestOppEngineEdgeCases:
     def test_both_platforms_available(self, monkeypatch, client):
         """Ambas as plataformas retornam preços → 2 oportunidades ordenadas por score."""
         _ensure_snapshot_data()
+        from services.state import latest_snapshot
+
+        # A numeric score needs a real network sample. A missing sample is
+        # NO_DATA and is not comparable.
+        network = latest_snapshot.setdefault("network", {})
+        monkeypatch.setitem(network, "hashrate", 6e20)
         mock_tool = _mock_execute_tool(
             price_braiins=0.000200,
             price_mrr=0.000150,  # cheaper → better score

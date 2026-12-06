@@ -209,23 +209,25 @@ def test_venue_rows_carry_usd_price_input_fields():
 
 
 def test_venue_rows_expose_metrics_score_roi_ev():
-    """M5: score/roi/EV were computed by compute_metrics() but dropped at the
-    view boundary — the panel now ranks by value, not just sticker price."""
-    r = compute_institutional_view(_offers_standard(), None, btc_usd=50000.0)
-    assert len(r["venues"]) == 3
-    for v in r["venues"]:
-        # Every venue must carry the profit-oriented columns (nullable OK
-        # on legacy payloads, but the view itself always computes them).
+    """M5: score/roi/EV stay on the venue row. Without a network sample
+    they are missing, not a sum against a standing estimate."""
+    missing = compute_institutional_view(_offers_standard(), None, btc_usd=50000.0)
+    assert len(missing["venues"]) == 3
+    for v in missing["venues"]:
         assert "score" in v
         assert "roi_pct" in v
         assert "expected_value_btc" in v
         assert "estimated_cost_btc" in v
         assert "risk_level" in v
+        assert v["score"] is None
+        assert v["roi_pct"] is None
+        assert v["expected_value_btc"] is None
+
+    r = compute_institutional_view(_offers_standard(), 6e20, btc_usd=50000.0)
+    for v in r["venues"]:
         assert v["score"] is not None
         assert v["roi_pct"] is not None
         assert v["expected_value_btc"] is not None
-    # Cheapest venue is the only realistic one → EV should be sane (a real
-    # float, not None) and score derived from ROI.
     best = min(r["venues"], key=lambda v: v["price_btc_ph_day"])
     assert isinstance(best["roi_pct"], float)
     assert isinstance(best["expected_value_btc"], float)

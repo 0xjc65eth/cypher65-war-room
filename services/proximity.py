@@ -582,14 +582,13 @@ def compute_proximity(worker, current_difficulty, net_hashrate, ts):
             else best_diff_raw
         )
         if chance_per_share_raw and net_diff:
-            chance_per_share_in = int(round(net_diff / chance_per_share_raw))
-            chance_per_share_label = f"~1 in {_human_int(chance_per_share_in)}"
             chance_source = (
                 "avg" if avg_share_diff_raw and avg_share_diff_raw > 0 else "best"
             )
         else:
-            chance_per_share_label = "—"
             chance_source = "none"
+        # The share odds stay numeric. A prose odds label is not emitted.
+        chance_per_share_label = None
 
         # ── Quantum-lock assessment ──────────────────────────────────
         session_shares = state.timeline_state.get("session_share_count", 0) or 0

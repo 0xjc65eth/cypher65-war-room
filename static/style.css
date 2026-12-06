@@ -1823,7 +1823,7 @@ tr:hover td { background: var(--bg-hover); }
 .prox-grid > * { min-width: 0; }
 .prox-hero { position: relative; display: flex; align-items: center; justify-content: center; }
 .prox-svg { width: 100%; max-width: 240px; height: auto; }
-.prox-hero__center { position: absolute; text-align: center; }
+.prox-hero__center { text-align: center; }
 .prox-hero__pct { font-size: var(--fs-xl); font-weight: 700; color: var(--green); font-variant-numeric: tabular-nums; }
 .prox-hero__sub { font-size: 9px; color: var(--text-tertiary); }
 .prox-hero__best { font-size: 9px; color: var(--amber); }

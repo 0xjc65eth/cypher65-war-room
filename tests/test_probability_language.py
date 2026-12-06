@@ -105,6 +105,26 @@ def test_best_share_threshold_probability_uses_hash_target_probability():
     assert "historical best shares do not affect" in result["note"]
 
 
+def test_visible_labels_do_not_invent_cost_progress_or_odds():
+    html = _read("templates/dashboard.html")
+    js = _read("static/src/42-probability.js")
+    proximity = _read("services/proximity.py")
+    app = _read("app.py")
+
+    assert "cost: $0" not in html
+    assert "22min block" not in html
+    assert 'id="prox-arc"' not in html
+    assert "~1 in" not in proximity
+    assert "~1 in" not in app
+    assert "BTC/DIA · modelo" in html
+    assert "FIAT/DIA · modelo" in html
+    assert "LIMIAR · modelo" in html
+    assert ">modelo<" in html
+    assert "custo: —" in html
+    assert "INTERVALO · modelo" in js
+    assert "p22min" not in js
+
+
 def test_best_share_threshold_probability_handles_certain_single_hash_target():
     # A target at difficulty 1 / 2**32 is met by every hash. This also guards
     # the stable formula from evaluating log1p(-1).

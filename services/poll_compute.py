@@ -31,6 +31,26 @@ import services.names as _names
 log = logging.getLogger("cypher65.poll_compute")
 
 
+def _explicit_positive_setting(settings, key):
+    """Positive finite setting, or None when the operator did not set it.
+
+    A missing key, a blank string, and a non-positive number stay absent.
+    Callers must not invent a display tariff from a code default.
+    """
+    if not isinstance(settings, dict) or key not in settings:
+        return None
+    raw = settings.get(key)
+    if raw is None or (isinstance(raw, str) and not str(raw).strip()):
+        return None
+    try:
+        number = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(number) or number <= 0:
+        return None
+    return number
+
+
 def derive_network_values(bc_diff_val, bc_hashrate_val):
     """Derive (current_difficulty, net_hashrate) from blockchain.info values.
 
@@ -535,6 +555,13 @@ def compute_profitability(
         profitability["cost_mode"] = cost_mode
         profitability["cost_model_configured"] = cost_mode != "none"
         profitability["cost_per_kwh"] = coerce_float(s.get("power_kwh_usd"), 0.10)
+        profitability["cost_power_watts"] = coerce_float(s.get("power_watts"), 0.0)
+        profitability["cost_tariff_per_kwh"] = _explicit_positive_setting(
+            s, "power_kwh_usd"
+        )
+        profitability["cost_rental_usd_per_th_day"] = _explicit_positive_setting(
+            s, "rental_usd_per_th_day"
+        )
         profitability["cost_label"] = (
             f"${coerce_float(s.get('rental_usd_per_th_day'),0.0):.2f}/d rental"
             if cost_mode == "rental"
@@ -775,27 +802,18 @@ def compute_profitability(
                     # Rental mode (cost subtracted). NUM-002 (#605): an
                     # unknown (overflowing) cost → rental nets are None.
                     "net_btc_per_day_rental": (
-                        round(pool_net_btc_per_day - (cost_per_day / (btc_usd or 1)), 8)
+                        round(pool_net_btc_per_day - (cost_per_day / btc_usd), 8)
                         if btc_usd and not cost_unavailable
                         else None
                     ),
                     "fiat_per_day_rental": (
-                        _fiat_convert(
-                            max(
-                                0,
-                                pool_net_btc_per_day - (cost_per_day / (btc_usd or 1)),
-                            )
-                        )
+                        _fiat_convert(pool_net_btc_per_day - (cost_per_day / btc_usd))
                         if btc_usd and not cost_unavailable
                         else None
                     ),
                     "fiat_per_month_rental": (
                         _fiat_convert(
-                            max(
-                                0,
-                                pool_net_btc_per_day - (cost_per_day / (btc_usd or 1)),
-                            )
-                            * 30
+                            (pool_net_btc_per_day - (cost_per_day / btc_usd)) * 30
                         )
                         if btc_usd and not cost_unavailable
                         else None

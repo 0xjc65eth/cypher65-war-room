@@ -51,32 +51,6 @@
     if (dom.proxHeroSub) dom.proxHeroSub.textContent = 'best-share / target ratio';
     if (dom.proxHeroBest) dom.proxHeroBest.textContent = 'best ' + (prox.all_time_best_diff_str || '—');
 
-    // SVG arc — animate stroke-dashoffset
-    const arc = dom.proxArc;
-    if (arc) {
-      const pct = Math.min(100, prox.pct_of_network_cur || 0);
-      const circumference = 2 * Math.PI * 90; // r=90 from SVG
-      const offset = circumference * (1 - pct / 100);
-      arc.setAttribute('stroke-dasharray', circumference);
-      arc.setAttribute('stroke-dashoffset', offset);
-      // Color based on progress
-      if (pct > 50) arc.setAttribute('stroke', cssVar('--amber'));
-      else if (pct > 10) arc.setAttribute('stroke', cssVar('--brand'));
-      else arc.setAttribute('stroke', 'rgba(6,214,240,0.5)');
-    }
-
-    // Tip on arc
-    if (dom.proxTip) {
-      const pct = Math.min(100, prox.pct_of_network_cur || 0);
-      const angle = Math.PI - (pct / 100) * Math.PI; // top=0, bottom=PI
-      const r = 90, cx = 110, cy = 110;
-      const tx = cx + r * Math.cos(angle);
-      const ty = cy - r * Math.sin(angle);
-      dom.proxTip.setAttribute('cx', tx);
-      dom.proxTip.setAttribute('cy', ty);
-      dom.proxTip.setAttribute('opacity', '1');
-    }
-
     // Side stats
     if (dom.proxChance) dom.proxChance.textContent = prox.chance_per_share_label || '—';
     if (dom.proxTime) dom.proxTime.textContent = prox.expected_time_human || '—';
@@ -267,20 +241,11 @@
   function renderNetworkGauge(snap) {
     const gauge = snap.network_share_gauge;
     const luck = snap.luck_estimate || {};
-    const worker = snap.worker || {};
-    const pool = snap.pool || {};
-    const net = snap.network || {};
 
     if (dom.gaugeLabel && gauge) dom.gaugeLabel.textContent = gauge.label || '—';
 
     // Worker gauge
     if (dom.gaugeWorkerPct && gauge) dom.gaugeWorkerPct.textContent = (gauge.worker_pct || 0).toFixed(6) + '%';
-    if (dom.gaugeWorkerBlockchance && worker.hashrate && net.difficulty) {
-      const hr = Number(worker.hashrate) || 0;
-      const diff = Number(net.difficulty) || 1;
-      const p22min = 1 - Math.exp(-(hr * 1320) / (diff * Math.pow(2, 32)));
-      dom.gaugeWorkerBlockchance.textContent = p22min > 0 ? (p22min * 100).toFixed(4) + '%' : '~0%';
-    }
     _drawGauge('gauge-worker-canvas', gauge && gauge.worker_pct ? gauge.worker_pct : 0);
 
     // Pool gauge
@@ -400,6 +365,17 @@
   }
   window.setProfitMode = setProfitMode;
 
+  function honestCostText(p) {
+    const label = p && p.cost_label;
+    const watts = Number(p && p.cost_power_watts);
+    const tariff = Number(p && p.cost_tariff_per_kwh);
+    const rental = Number(p && p.cost_rental_usd_per_th_day);
+    const mode = p && p.cost_mode;
+    if (mode === 'power' && watts > 0 && tariff > 0 && label) return 'custo: ' + label;
+    if (mode === 'rental' && rental > 0 && label) return 'custo: ' + label;
+    return 'custo: —';
+  }
+
   function renderProfitability(p) {
     if (!p || !Object.keys(p).length) return;
     _lastProfitability = p;
@@ -415,23 +391,23 @@
     // changes by mode so a statistical mean is never presented as break-even.
     if (dom.pBreakeven) {
       if (_profitMode === 'solo' && view.soloStats && view.soloStats.expectedDays != null) {
-        if (thresholdLabel) thresholdLabel.childNodes[0].nodeValue = 'MODEL MEAN INTERVAL ';
+        if (thresholdLabel) thresholdLabel.childNodes[0].nodeValue = 'INTERVALO · modelo ';
         dom.pBreakeven.textContent = fmt.secsToHuman(view.soloStats.expectedDays * 86400);
         if (dom.pBreakevenSub) dom.pBreakevenSub.textContent = 'not a countdown';
       } else if (_profitMode === 'solo') {
         // Honest telemetry: without solo data the break-even shows '—', so
         // the sub-label must NOT claim 'to block' (that would imply solo
         // stats rendered when they didn't — the old copy misled the UI).
-        if (thresholdLabel) thresholdLabel.childNodes[0].nodeValue = 'MODEL MEAN INTERVAL ';
+        if (thresholdLabel) thresholdLabel.childNodes[0].nodeValue = 'INTERVALO · modelo ';
         dom.pBreakeven.textContent = '\u2014';
         if (dom.pBreakevenSub) dom.pBreakevenSub.textContent = 'no data';
       } else {
-        if (thresholdLabel) thresholdLabel.childNodes[0].nodeValue = 'MODELED COST THRESHOLD ';
+        if (thresholdLabel) thresholdLabel.childNodes[0].nodeValue = 'LIMIAR · modelo ';
         dom.pBreakeven.textContent = view.breakeven != null ? `$${Number(view.breakeven).toFixed(4)}` : '\u2014';
         if (dom.pBreakevenSub) dom.pBreakevenSub.textContent = '$/TH·d';
       }
     }
-    if (dom.profitCostBadge) dom.profitCostBadge.textContent = 'cost: ' + (p.cost_model_configured ? (p.cost_label || '$0') : '$0 (configure ⚙)');
+    if (dom.profitCostBadge) dom.profitCostBadge.textContent = honestCostText(p);
     // Share badge: worker share of network hashrate (pool mode), else 0%
     if (dom.profitShareBadge) {
       const so = p.share_of_network_pct;
