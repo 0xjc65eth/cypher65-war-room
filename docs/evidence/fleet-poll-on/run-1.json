@@ -1,0 +1,162 @@
+{
+  "issue": 910,
+  "status": "diagnostic_only_not_a_product_ceiling",
+  "product_ceiling": null,
+  "approved_thresholds": null,
+  "suite": "pytest tests/ -q --cov-fail-under=80 on this branch before the report was committed: 5253 passed, 1 skipped, coverage 86.57%. Not a product ceiling.",
+  "poll_off": {
+    "script": "scripts/measure_fleet_scale.py",
+    "note": "scripts/measure_fleet_scale.py does not import app.py and does not start workers. Its p95 is not a poll-on baseline.",
+    "recorded_evidence": {
+      "path": "docs/evidence/fleet-scale-606/run-3.json",
+      "git_head": "ed14e1865c4a87778dbb45feaff81dbd4e6c11c2",
+      "python": "3.13.13",
+      "latency_scope": "buffered GET with auth, registry SQLite reads and JSON serialization; no TCP, app middleware, background poll, JSON decode or invariant check",
+      "cases": [
+        {
+          "agent_managed_devices": 100,
+          "telemetry_mode": "fresh",
+          "n": 25,
+          "p50_ms": 78.9575,
+          "p95_ms": 183.591541,
+          "p99_ms": 390.219167,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation"
+        },
+        {
+          "agent_managed_devices": 100,
+          "telemetry_mode": "stale",
+          "n": 25,
+          "p50_ms": 96.847125,
+          "p95_ms": 282.093292,
+          "p99_ms": 359.164959,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation"
+        },
+        {
+          "agent_managed_devices": 100,
+          "telemetry_mode": "mixed",
+          "n": 25,
+          "p50_ms": 98.811083,
+          "p95_ms": 143.44925,
+          "p99_ms": 351.618,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation"
+        },
+        {
+          "agent_managed_devices": 500,
+          "telemetry_mode": "fresh",
+          "n": 25,
+          "p50_ms": 407.413167,
+          "p95_ms": 1126.159459,
+          "p99_ms": 5180.054084,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation"
+        },
+        {
+          "agent_managed_devices": 500,
+          "telemetry_mode": "stale",
+          "n": 25,
+          "p50_ms": 404.364375,
+          "p95_ms": 604.171542,
+          "p99_ms": 975.818542,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation"
+        },
+        {
+          "agent_managed_devices": 500,
+          "telemetry_mode": "mixed",
+          "n": 25,
+          "p50_ms": 398.054875,
+          "p95_ms": 601.406625,
+          "p99_ms": 941.252375,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation"
+        }
+      ],
+      "note": "Previously recorded poll-off diagnostic. It is not a poll-on baseline and not a product ceiling."
+    },
+    "this_run": {
+      "script": "scripts/measure_fleet_scale.py",
+      "imports_app": false,
+      "starts_workers": false,
+      "latency_scope": "buffered GET with auth, registry SQLite reads and JSON serialization; no TCP, app middleware, background poll, JSON decode or invariant check",
+      "cases": [
+        {
+          "agent_managed_devices": 100,
+          "telemetry_mode": "fresh",
+          "n": 5,
+          "p50_ms": 4.101416,
+          "p95_ms": 4.144542,
+          "p99_ms": 4.144542,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation"
+        },
+        {
+          "agent_managed_devices": 500,
+          "telemetry_mode": "fresh",
+          "n": 5,
+          "p50_ms": 15.12125,
+          "p95_ms": 15.503208,
+          "p99_ms": 15.503208,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation"
+        }
+      ],
+      "note": "Same-machine poll-off rerun with a short fresh-only sample. It does not replace the recorded n=25 diagnostic. This script does not import app.py and does not start workers. Its p95 is not a poll-on baseline."
+    }
+  },
+  "poll_on": {
+    "script": "scripts/measure_fleet_poll_on.py",
+    "poll": "app._poll_axe_fleet",
+    "cases": [
+      {
+        "kind": "poll_on_diagnostic_not_a_product_ceiling",
+        "poll": "app._poll_axe_fleet",
+        "agent_managed_devices": 100,
+        "devices_listed": 101,
+        "connector_calls": 0,
+        "outbound_transport_attempts": 0,
+        "warmups": 1,
+        "latency": {
+          "unit": "ms",
+          "samples": [
+            3.086375,
+            2.031959,
+            1.735042,
+            1.683667,
+            1.666458
+          ],
+          "n": 5,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation",
+          "p50_ms": 1.735042,
+          "p95_ms": 3.086375,
+          "p99_ms": 3.086375,
+          "min_ms": 1.666458,
+          "max_ms": 3.086375
+        },
+        "note": "Poll is on. Agent-managed devices are skipped, so no miner socket is opened. This number is not the poll-off summary p95 and not a product ceiling."
+      },
+      {
+        "kind": "poll_on_diagnostic_not_a_product_ceiling",
+        "poll": "app._poll_axe_fleet",
+        "agent_managed_devices": 500,
+        "devices_listed": 501,
+        "connector_calls": 0,
+        "outbound_transport_attempts": 0,
+        "warmups": 1,
+        "latency": {
+          "unit": "ms",
+          "samples": [
+            3.908041,
+            3.96625,
+            3.773959,
+            3.807209,
+            3.860042
+          ],
+          "n": 5,
+          "percentile_method": "nearest-rank: sorted[ceil(q*N)-1], no interpolation",
+          "p50_ms": 3.860042,
+          "p95_ms": 3.96625,
+          "p99_ms": 3.96625,
+          "min_ms": 3.773959,
+          "max_ms": 3.96625
+        },
+        "note": "Poll is on. Agent-managed devices are skipped, so no miner socket is opened. This number is not the poll-off summary p95 and not a product ceiling."
+      }
+    ],
+    "note": "Poll-on timings for 100 and 500 synthetic agent-managed devices. Not comparable as a replacement for the poll-off summary p95. Not a product ceiling."
+  }
+}
