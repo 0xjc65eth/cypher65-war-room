@@ -35,4 +35,4 @@ Poll-on timings for 100 and 500 synthetic agent-managed devices. Not comparable 
 
 ## Suíte
 
-`pytest tests/ -q --cov-fail-under=80` neste ramo, antes do commit: 5253 passed, 1 skipped, cobertura 86.57%. Não é teto de produto.
+`pytest tests/ -q --cov-fail-under=80` neste ramo, depois do rebase sobre origin/master: 5258 passed, 1 skipped, cobertura 86.57%. Não é teto de produto.

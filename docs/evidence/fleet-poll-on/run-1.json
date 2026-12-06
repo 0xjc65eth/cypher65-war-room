@@ -3,7 +3,7 @@
   "status": "diagnostic_only_not_a_product_ceiling",
   "product_ceiling": null,
   "approved_thresholds": null,
-  "suite": "pytest tests/ -q --cov-fail-under=80 on this branch before the report was committed: 5253 passed, 1 skipped, coverage 86.57%. Not a product ceiling.",
+  "suite": "pytest tests/ -q --cov-fail-under=80 on this branch after rebase onto origin/master: 5258 passed, 1 skipped, coverage 86.57%. Not a product ceiling.",
   "poll_off": {
     "script": "scripts/measure_fleet_scale.py",
     "note": "scripts/measure_fleet_scale.py does not import app.py and does not start workers. Its p95 is not a poll-on baseline.",
