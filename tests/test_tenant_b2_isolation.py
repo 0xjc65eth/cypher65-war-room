@@ -94,17 +94,27 @@ class TestCoreRegistryIsolation:
         assert registry.remove_device(dev.id, tenant_id="acme") is True
         assert registry.get_device(dev.id, tenant_id="acme") is None
 
-    def test_persisted_tenant_id_survives_reload(self, tmp_path):
+    def test_historical_tenant_id_survives_reload(self, tmp_path):
         db = str(tmp_path / "core_reload.sqlite")
         r1 = CoreDeviceRegistry(db)
-        r1.add_device(self._device("Alice Miner", "acme"))
-        del r1
+        now = "2020-01-01T00:00:00+00:00"
+        conn = sqlite3.connect(db)
+        conn.execute(
+            """INSERT INTO devices
+            (id, name, model, firmware, ip, hostname, mac, status, last_seen,
+             metadata, created_at, updated_at, tenant_id)
+            VALUES ('hist', 'Alice Miner', '', '', '', '', '', 'offline',
+                    NULL, '{}', ?, ?, 'acme')""",
+            (now, now),
+        )
+        conn.commit()
+        conn.close()
+        r1.add_device(self._device("Bob Miner", "brave"))
 
         r2 = CoreDeviceRegistry(db)
         r2.load_from_db()
         devices = r2.list_devices(tenant_id="acme")
-        assert len(devices) == 1
-        assert devices[0].name == "Alice Miner"
+        assert [d.name for d in devices] == ["Alice Miner"]
         assert r2.list_devices(tenant_id="brave") == []
 
 

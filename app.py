@@ -1255,15 +1255,7 @@ def _auto_seed_core_devices(registry):
             log.info(
                 "[core] replacing %d stale test devices with fresh ones", len(existing)
             )
-            # Clear stale test devices from DB
-            try:
-                conn = sqlite3.connect(registry.db_path)
-                c = conn.cursor()
-                c.execute("DELETE FROM devices")
-                conn.commit()
-                conn.close()
-            except Exception:
-                pass
+            # In-memory only. Historical ``devices`` rows are not deleted.
             registry.devices.clear()
         else:
             log = logging.getLogger("cypher65.app")
