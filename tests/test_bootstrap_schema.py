@@ -251,6 +251,30 @@ def test_init_db_stamps_the_schema_version(monkeypatch, tmp_path):
     assert [r[0] for r in rows] == [bootstrap.SCHEMA_VERSION]
 
 
+def test_schema_revision_advances_only_without_failures():
+    assert bootstrap.schema_revision_may_advance([]) is True
+    assert bootstrap.schema_revision_may_advance(["snapshots.btc_jpy"]) is False
+
+
+def test_failed_step_clears_a_previously_recorded_current_version(monkeypatch, tmp_path):
+    db_path = str(tmp_path / "stamped.sqlite")
+    monkeypatch.setenv("DB_PATH", db_path)
+    bootstrap.init_db()
+    import services.doc_feedback as doc_feedback
+
+    def boom():
+        raise RuntimeError("injected migration failure")
+
+    monkeypatch.setattr(doc_feedback, "ensure_table", boom)
+    bootstrap.init_db()
+    check = sqlite3.connect(db_path)
+    try:
+        rows = check.execute("SELECT version FROM schema_version").fetchall()
+    finally:
+        check.close()
+    assert [row[0] for row in rows] == []
+
+
 def test_init_db_creates_the_telemetry_tables_it_delegates(monkeypatch, tmp_path):
     """init_db não é só DDL local — ele garante o schema dos serviços."""
     db_path = str(tmp_path / "boot.sqlite")
