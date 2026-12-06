@@ -13,6 +13,7 @@ Covers the full propagation chain:
 
 import json
 import sqlite3
+import time
 
 import pytest
 from unittest.mock import MagicMock, patch
@@ -222,8 +223,12 @@ DEVICE = {
 
 
 def _mock_registry(device=DEVICE):
+    raw = dict(device)
+    telemetry = dict(raw.get("current_telemetry") or {})
+    telemetry.setdefault("timestamp", int(time.time()))
+    raw["current_telemetry"] = telemetry
     m = MagicMock()
-    m.get_device.return_value = dict(device)
+    m.get_device.return_value = raw
     m.update_device.return_value = True
     return m
 

@@ -28,6 +28,7 @@ from services.command_confirmation import (
     consume_confirmation as _consume_persisted_confirmation,
     issue_confirmation as _issue_persisted_confirmation,
 )
+from services.command_gate import authorize_adapter_dispatch
 from services.safety_policy import can_execute_physical_command
 from services import operation_ledger
 from services.pool_intelligence import (
@@ -401,6 +402,75 @@ def _consume_confirmation(token: Any, binding: str) -> tuple[bool, str]:
     if not valid:
         return False, "Confirmation is mismatched, expired, or was already used."
     return True, ""
+
+
+def _dispatch_refusal(
+    decision: Any,
+    device_id: str,
+    command: str,
+    parameters: Dict[str, Any],
+    *,
+    risk_level: str = "",
+) -> Any:
+    """Map a shared gate refusal to the command API. The adapter is not called."""
+
+    code = getattr(decision, "code", "") or ""
+    if code == "SAMPLE_STALE":
+        record = {
+            "success": False,
+            "allowed": False,
+            "error": "A fresh telemetry sample is required before this command.",
+            "reason": "sample_stale",
+        }
+        _record_attempt(device_id, command, parameters, record)
+        return jsonify({**record, "device_id": device_id, "command": command}), 409
+    if code == "AUDIT_FAILED":
+        record = {
+            "success": False,
+            "allowed": False,
+            "error": "The command audit could not be recorded.",
+            "reason": "audit_failed",
+        }
+        _record_attempt(device_id, command, parameters, record)
+        return jsonify({**record, "device_id": device_id, "command": command}), 503
+    if code == "PHYSICAL_COMMANDS_DISABLED":
+        record = {
+            "success": False,
+            "allowed": False,
+            "error": "physical commands are disabled by deployment policy",
+            "reason": "deployment_policy_disabled",
+            "read_only": True,
+        }
+        _record_attempt(device_id, command, parameters, record)
+        return jsonify(record), 503
+    if code == "CONFIRMATION_REQUIRED":
+        reason = "A one-time human confirmation is required before this command."
+    else:
+        reason = "Confirmation is mismatched, expired, or was already used."
+    record = {
+        "success": False,
+        "allowed": False,
+        "error": reason,
+        "reason": reason,
+        "risk_level": risk_level,
+        "requires_confirmation": True,
+    }
+    _record_attempt(device_id, command, parameters, record)
+    return (
+        jsonify(
+            {
+                "success": False,
+                "error": reason,
+                "device_id": device_id,
+                "command": command,
+                "requires_confirmation": True,
+                "confirmation_phrase": _confirmation_phrase(command),
+                "confirmation_endpoint": f"/api/devices/{device_id}/command/confirmation",
+                "risk_level": risk_level,
+            }
+        ),
+        403,
+    )
 
 
 def _safe_execution_failure() -> Dict[str, Any]:
@@ -863,42 +933,31 @@ def execute_device_command(device_id: str, tenant_id: str = ""):
                 409,
             )
 
-    # 4. A device capability and SafetyEngine can both require confirmation.
-    # The controller is the enforcement point: metadata is never just a UI hint.
+    # 4. Human and automation share authorize_adapter_dispatch. Metadata is
+    # never just a UI hint: no token, no fresh sample, or a failed audit
+    # returns before the adapter is built.
     metadata = _command_metadata(raw, device, command)
     confirmation_required = bool(metadata["requires_confirmation"]) or bool(
         safety_result and safety_result.requires_confirmation
     )
-    if confirmation_required:
-        binding = _confirmation_binding(tenant_id, device_id, command, parameters)
-        confirmed, reason = _consume_confirmation(
-            data.get("confirmation_token"), binding or ""
+    decision = authorize_adapter_dispatch(
+        source="human",
+        tenant_id=tenant_id or "default",
+        device_id=device_id,
+        command=command,
+        parameters=parameters,
+        confirmation_token=data.get("confirmation_token"),
+        observed_at=_observed_device_state(raw).get("observed_at"),
+        require_confirmation=confirmation_required,
+    )
+    if not decision.allowed:
+        return _dispatch_refusal(
+            decision,
+            device_id,
+            command,
+            parameters,
+            risk_level=metadata["risk_level"],
         )
-        if not confirmed:
-            record = {
-                "success": False,
-                "allowed": False,
-                "error": reason,
-                "reason": reason,
-                "risk_level": metadata["risk_level"],
-                "requires_confirmation": True,
-            }
-            _record_attempt(device_id, command, parameters, record)
-            return (
-                jsonify(
-                    {
-                        "success": False,
-                        "error": reason,
-                        "device_id": device_id,
-                        "command": command,
-                        "requires_confirmation": True,
-                        "confirmation_phrase": _confirmation_phrase(command),
-                        "confirmation_endpoint": f"/api/devices/{device_id}/command/confirmation",
-                        "risk_level": metadata["risk_level"],
-                    }
-                ),
-                403,
-            )
 
     # 5. Build adapter and execute.  Claim a durable operation before touching
     # hardware so an ACK can never be confused with observed post-command state.
@@ -1382,25 +1441,18 @@ def execute_pool_rollback(device_id: str, operation_id: str, tenant_id: str = ""
                 ),
                 403,
             )
-    confirmed = _consume_persisted_confirmation(
-        data.get("confirmation_token"),
-        tenant_id or "default",
-        device_id,
-        "rollback_pool",
-        claim_payload,
-        now=int(time.time()),
+    decision = authorize_adapter_dispatch(
+        source="human",
+        tenant_id=tenant_id or "default",
+        device_id=device_id,
+        command="rollback_pool",
+        parameters=claim_payload,
+        confirmation_token=data.get("confirmation_token"),
+        observed_at=_observed_device_state(raw).get("observed_at"),
+        require_confirmation=True,
     )
-    if not confirmed:
-        return (
-            jsonify(
-                {
-                    "success": False,
-                    "error": "Confirmation is mismatched, expired, or was already used.",
-                    "requires_confirmation": True,
-                }
-            ),
-            403,
-        )
+    if not decision.allowed:
+        return _dispatch_refusal(decision, device_id, "rollback_pool", claim_payload)
     adapter = _build_adapter(raw, device)
     if adapter is None:
         return (
