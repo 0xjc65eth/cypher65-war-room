@@ -15,6 +15,7 @@ import time
 import sqlite3
 import logging
 import threading
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 import services.state as _shared_state
@@ -44,10 +45,11 @@ log = logging.getLogger("cypher65.snapshot_enrichment")
 # The automation preview must evaluate against the SAME live in-memory
 # devices (with current_telemetry) that the poll loop uses — a cold DB
 # reload loses telemetry, so rules would never match. app.py injects the
-# boot-initialized AutomationEngine + CoreDeviceRegistry at startup (setter
-# pattern like routes/alerts_routes._set_get_db). When not injected (tests,
-# standalone) we fall back to a fresh engine + DB-loaded devices — still
-# fail-closed, still tenant-scoped.
+# boot-initialized AutomationEngine + the injected registry at startup
+# (setter pattern like routes/alerts_routes._set_get_db). When not injected
+# (tests, standalone) the fallback reads the fleet registry — still
+# fail-closed, still tenant-scoped. It does not open the core ``devices``
+# table.
 _auto_pilot_engine = None
 _auto_pilot_registry = None
 
@@ -288,6 +290,34 @@ def _compute_block_hunt(snap: dict) -> dict:
 # ── Auto-pilot context ──────────────────────────────────────────────────
 
 
+def _preview_devices_from_fleet(rows: object) -> list:
+    """Adapt fleet rows to the attributes ``preview_rules`` already reads.
+
+    Read boundary only. Does not construct or persist a core device.
+    """
+    if not isinstance(rows, list):
+        return []
+    devices = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        device_id = str(row.get("id") or "").strip()
+        if not device_id:
+            continue
+        telemetry = row.get("telemetry")
+        if not isinstance(telemetry, dict):
+            telemetry = {}
+        devices.append(
+            SimpleNamespace(
+                id=device_id,
+                name=str(row.get("name") or ""),
+                status=row.get("status") or "",
+                current_telemetry=telemetry,
+            )
+        )
+    return devices
+
+
 def build_auto_pilot_context() -> dict:
     """P1 Auto-Pilot advisory context block (read-only, never executes).
 
@@ -348,19 +378,18 @@ def build_auto_pilot_context() -> dict:
                     _ap_devices, tenant_id=tenant_id
                 )
             else:
-                # Fallback (tests/standalone): fresh engine + DB-loaded
-                # devices. Telemetry is in-memory only, so conditions may not
-                # match — acceptable fallback, never a crash.
+                # Fallback (tests/standalone): fresh engine + the fleet
+                # registry. Core ``devices`` is not read or written here.
                 from config import DB_PATH as _ap_db_path
+                from services.db import get_db as _fleet_get_db
                 from core.safety.safety_engine import SafetyEngine
                 from core.alerts.automation_engine import AutomationEngine
-                from core.registry.device_registry import (
-                    DeviceRegistry as CoreDeviceRegistry,
-                )
+                from axe_fleet.registry import DeviceRegistry as FleetDeviceRegistry
 
-                _ap_reg = CoreDeviceRegistry(_ap_db_path)
-                _ap_reg.load_from_db()
-                _ap_devices = _ap_reg.list_devices()
+                _ap_reg = FleetDeviceRegistry(_fleet_get_db)
+                _ap_devices = _preview_devices_from_fleet(
+                    _ap_reg.list_devices(tenant_id=tenant_id, with_telemetry=True)
+                )
                 _ap_eng = AutomationEngine(_ap_db_path, SafetyEngine())
                 armed = bool(_ap_eng.is_armed(tenant_id))
                 preview = _ap_eng.preview_rules(_ap_devices, tenant_id=tenant_id)
