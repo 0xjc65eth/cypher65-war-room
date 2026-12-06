@@ -225,6 +225,44 @@ class TestAutoSeedCoreDevicesGating:
         spy.remove_device.assert_not_called()
         assert result == 0  # existing fresh devices → no seeding, no purge
 
+    def test_stale_replacement_does_not_delete_devices_rows(
+        self, monkeypatch, tmp_path
+    ):
+        """DEBUG_MOCK replacement stays in memory and does not write devices."""
+        import sqlite3
+
+        monkeypatch.setenv("DEBUG_MOCK", "1")
+        db = tmp_path / "devices.sqlite"
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE devices (id TEXT PRIMARY KEY)")
+        conn.execute("INSERT INTO devices VALUES ('keep')")
+        conn.commit()
+        conn.close()
+
+        class _Registry:
+            def __init__(self):
+                self.db_path = str(db)
+                self.devices = {
+                    "stale": _CoreDeviceStub("stale", "Old", telemetry={})
+                }
+                self.added = []
+
+            def list_devices(self):
+                return list(self.devices.values())
+
+            def add_device(self, device):
+                self.added.append(device)
+                return device
+
+        registry = _Registry()
+        assert _app_module._auto_seed_core_devices(registry) == 4
+        conn = sqlite3.connect(db)
+        try:
+            assert conn.execute("SELECT id FROM devices").fetchall() == [("keep",)]
+        finally:
+            conn.close()
+        assert len(registry.added) == 4
+
 
 # ══════════════════════════════════════════════════════════════════════════
 #  POST /api/axe-fleet/test-devices route gating

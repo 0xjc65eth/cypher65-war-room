@@ -1,9 +1,33 @@
 """Tests for core/registry/device_registry.py."""
 
+import sqlite3
+
 import pytest
 
 from core.registry.device_registry import DeviceRegistry
 from core.models.device import Device, DeviceStatus
+
+
+def _insert_historical_device(db_path, device_id, name, tenant_id):
+    now = "2020-01-01T00:00:00+00:00"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        """INSERT INTO devices
+        (id, name, model, firmware, ip, hostname, mac, status, last_seen,
+         metadata, created_at, updated_at, tenant_id)
+        VALUES (?, ?, '', '', '', '', '', 'online', NULL, '{}', ?, ?, ?)""",
+        (device_id, name, now, now, tenant_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def _device_ids(db_path):
+    conn = sqlite3.connect(db_path)
+    try:
+        return [row[0] for row in conn.execute("SELECT id FROM devices ORDER BY id")]
+    finally:
+        conn.close()
 
 
 @pytest.fixture
@@ -73,15 +97,32 @@ class TestDeviceRegistry:
         assert counts["online"] == 1
         assert counts["offline"] == 0
 
-    def test_load_from_db_persists_state(self, tmp_path):
+    def test_mutations_do_not_write_devices_table(self, tmp_path):
         db_path = tmp_path / "persist.sqlite"
         registry = DeviceRegistry(str(db_path))
         device = Device(name="Persistent", model="Bitaxe")
         registry.add_device(device)
+        device.name = "Renamed"
+        registry.update_device(device)
 
-        # Fresh registry instance pointing to the same DB
-        new_registry = DeviceRegistry(str(db_path))
-        new_registry.load_from_db()
+        assert registry.get_device(device.id).name == "Renamed"
+        assert _device_ids(db_path) == []
+        assert registry.remove_device("missing") is False
+        assert registry.remove_device(device.id) is True
+        assert registry.get_device(device.id) is None
+        assert _device_ids(db_path) == []
 
-        assert len(new_registry.list_devices()) == 1
-        assert new_registry.get_device(device.id).name == "Persistent"
+    def test_load_from_db_reads_historical_rows(self, tmp_path):
+        db_path = tmp_path / "persist.sqlite"
+        registry = DeviceRegistry(str(db_path))
+        _insert_historical_device(db_path, "hist", "Historical", "acme")
+        registry.load_from_db()
+
+        assert registry.get_device("hist").name == "Historical"
+        assert registry.remove_device("hist") is True
+
+        survivor = DeviceRegistry(str(db_path))
+        survivor.load_from_db()
+        assert survivor.get_device("hist").name == "Historical"
+        assert survivor.get_device("hist").tenant_id == "acme"
+        assert _device_ids(db_path) == ["hist"]

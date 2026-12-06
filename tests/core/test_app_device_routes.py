@@ -11,7 +11,11 @@ from core.models.capability import Capability
 
 def _with_telemetry(device):
     """HIGH commands fail closed without a sample; tests must be explicit."""
-    device.current_telemetry = {"temperature": 50, "hashrate": 5e12}
+    device.current_telemetry = {
+        "temperature": 50,
+        "hashrate": 5e12,
+        "timestamp": int(time.time()),
+    }
     return device
 
 
@@ -1241,6 +1245,7 @@ class TestDeviceCommandSecurity:
             status=DeviceStatus.ONLINE,
             capabilities=[Capability(name="restart", supported=True)],
         )
+        device.current_telemetry = {"timestamp": int(time.time()), "temperature": 50}
         registry.add_device(device)
 
         class FakeAdapter:

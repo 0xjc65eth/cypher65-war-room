@@ -13,9 +13,11 @@ def _utc_now():
 
 
 class DeviceRegistry:
-    """
-    Fonte única de verdade para todos os dispositivos do CYPHER65.
-    Responsável por CRUD, persistência e estado em memória.
+    """Leitura das linhas históricas em ``devices``.
+
+    Add, update e remove mudam só a memória deste processo. Não inserem,
+    atualizam nem apagam linhas. Dispositivo novo entra no registry da frota.
+    A classe permanece até uma migração dos dados.
     """
 
     def __init__(self, db_path: str = "data/war_room.sqlite"):
@@ -63,9 +65,9 @@ class DeviceRegistry:
         conn.close()
 
     def add_device(self, device: Device) -> Device:
+        """Remember the device in this process. Does not write ``devices``."""
         device = self._ensure_capabilities(device)
         self.devices[device.id] = device
-        self._save_to_db(device)
         return device
 
     def get_device(self, device_id: str, tenant_id: str = "") -> Optional[Device]:
@@ -90,59 +92,23 @@ class DeviceRegistry:
         return devices
 
     def update_device(self, device: Device):
+        """Update the in-memory device. Does not write ``devices``."""
         device.updated_at = _utc_now()
         self.devices[device.id] = device
-        self._save_to_db(device)
 
     def remove_device(self, device_id: str, tenant_id: str = "") -> bool:
-        """Remove a device. Only removes if it belongs to the given tenant.
+        """Drop a device from this process. Does not delete the ``devices`` row.
 
-        Returns True if the device existed and was removed.
+        Returns True only when this process held the device and the tenant
+        matches. Historical rows stay until a migration.
         """
         device = self.devices.get(device_id)
-        if device is not None and tenant_id and device.tenant_id != tenant_id:
+        if device is None:
             return False
-        if device_id in self.devices:
-            del self.devices[device_id]
-        conn = sqlite3.connect(self.db_path)
-        if tenant_id:
-            conn.execute(
-                "DELETE FROM devices WHERE id = ? AND tenant_id = ?",
-                (device_id, tenant_id),
-            )
-        else:
-            conn.execute("DELETE FROM devices WHERE id = ?", (device_id,))
-        conn.commit()
-        conn.close()
+        if tenant_id and device.tenant_id != tenant_id:
+            return False
+        del self.devices[device_id]
         return True
-
-    def _save_to_db(self, device: Device):
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
-        cursor.execute(
-            """
-            INSERT OR REPLACE INTO devices
-            (id, name, model, firmware, ip, hostname, mac, status, last_seen, metadata, created_at, updated_at, tenant_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-            (
-                device.id,
-                device.name,
-                device.model,
-                device.firmware,
-                device.ip,
-                device.hostname,
-                device.mac,
-                device.status.value,
-                device.last_seen.isoformat() if device.last_seen else None,
-                json.dumps(device.metadata) if device.metadata else "{}",
-                device.created_at.isoformat(),
-                device.updated_at.isoformat(),
-                device.tenant_id or "default",
-            ),
-        )
-        conn.commit()
-        conn.close()
 
     def load_from_db(self):
         """Carrega todos os devices do banco para memória"""
