@@ -454,7 +454,29 @@ def add_device(tenant_id: str = ""):
     #    (rare but reachable), and the wizard's diagnose gate still applies
     #    for non-cloud self-hosters.
     from config import is_cloud_deploy
+    from axe_fleet.cloud_egress import private_target_on_cloud
     from .scanner import is_private_ip
+
+    cloud_blocked, _cloud_reason = private_target_on_cloud(ip)
+    if is_cloud_deploy() and cloud_blocked and not is_private_ip(ip):
+        emit_event(
+            "manual_add.failed", tenant_id=tenant_id, reason="cloud_private_target"
+        )
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "is_cloud": True,
+                    "code": "CLOUD_PRIVATE_TARGET",
+                    "error": "private LAN target unreachable from cloud deploy",
+                    "message": (
+                        "Este dashboard está na nuvem e não abre socket para a LAN. "
+                        "Use um IP literal para enfileirar o AGENTE LOCAL, ou rode o self-host na mesma rede."
+                    ),
+                }
+            ),
+            400,
+        )
 
     if is_cloud_deploy() and is_private_ip(ip):
         queued = _registry.enqueue_agent_command(
@@ -1011,6 +1033,21 @@ def refresh_device(device_id: str, tenant_id: str = ""):
     if not device:
         return jsonify({"error": "device not found"}), 404
 
+    from axe_fleet.cloud_egress import private_target_on_cloud
+
+    if private_target_on_cloud(device.get("ip_address") or "")[0]:
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "is_cloud": True,
+                    "code": "CLOUD_PRIVATE_TARGET",
+                    "error": "private LAN target unreachable from cloud deploy",
+                }
+            ),
+            400,
+        )
+
     try:
         conn = AxeOSConnector(device["ip_address"])
         info = conn.fetch_info()
@@ -1086,9 +1123,19 @@ def _require_local_or_session(f):
 
 
 def _operational_confirmation_response(
-    target_id: str, command: str, tenant_id: str, parameters: dict
+    target_id: str,
+    command: str,
+    tenant_id: str,
+    parameters: dict,
+    *,
+    consume: bool = True,
 ):
-    """Issue or consume an exact, one-time confirmation for an operation."""
+    """Issue a one-time confirmation, or consume it when ``consume`` is set.
+
+    Device dispatch passes ``consume=False`` so ``authorize_adapter_dispatch``
+    is the only function that burns the token, for both the HTTP route and
+    the background auto-pilot.
+    """
     if not requires_confirmation(command):
         return None
     data = request.get_json(silent=True) or {}
@@ -1116,6 +1163,8 @@ def _operational_confirmation_response(
             ),
             202,
         )
+    if not consume:
+        return None
     if not consume_confirmation(token, tenant_id, target_id, command, parameters):
         _log_audit(
             tenant_id,
@@ -1146,7 +1195,9 @@ def _command_confirmation_response(device_id: str, command: str, tenant_id: str)
     capabilities = device.get("capabilities", {})
     if not capabilities.get(command):
         return jsonify({"error": f"'{command}' not supported by this device"}), 400
-    return _operational_confirmation_response(device_id, command, tenant_id, {})
+    return _operational_confirmation_response(
+        device_id, command, tenant_id, {}, consume=False
+    )
 
 
 def _command_dry_run_response(device_id: str, command: str, tenant_id: str):
@@ -2176,10 +2227,10 @@ def diagnose_device(ip_or_host: str):
     # AxeOS HTTP :80 and cgminer TCP :4028.
     port = request.args.get("port", 80, type=int)
     try:
-        from config import is_cloud_deploy
-        from .scanner import diagnose_host as _diagnose_host, is_private_ip
+        from axe_fleet.cloud_egress import private_target_on_cloud
+        from .scanner import diagnose_host as _diagnose_host
 
-        if is_cloud_deploy() and is_private_ip(ip_or_host):
+        if private_target_on_cloud(ip_or_host)[0]:
             return (
                 jsonify(
                     {
@@ -2188,7 +2239,8 @@ def diagnose_device(ip_or_host: str):
                         "is_cloud": True,
                         "reachable": False,
                         "error": True,
-                        "error_type": "CLOUD_PRIVATE_IP",
+                        "error_type": "CLOUD_PRIVATE_TARGET",
+                        "code": "CLOUD_PRIVATE_TARGET",
                         "error_detail": "Este dashboard está na nuvem e não alcança IPs da LAN. Use o AGENTE LOCAL (Fleet → CONNECT AGENT) ou adicione o IP para o agente sondar.",
                     }
                 ),
@@ -3224,6 +3276,61 @@ def remote_onboarding(tenant_id: str = ""):
 # ── Helpers ─────────────────────────────────────────────────────────────
 
 
+def _fleet_dispatch_refusal(decision, device_id: str, command: str, tenant_id: str):
+    """Refuse before the connector or the agent queue. Hardware is not touched."""
+
+    code = getattr(decision, "code", "") or ""
+    if code == "SAMPLE_STALE":
+        body = {
+            "success": False,
+            "error": "A fresh telemetry sample is required before this command.",
+            "reason": "sample_stale",
+            "code": code,
+        }
+        status = 409
+    elif code == "AUDIT_FAILED":
+        body = {
+            "success": False,
+            "error": "The command audit could not be recorded.",
+            "reason": "audit_failed",
+            "code": code,
+        }
+        status = 503
+    elif code in ("PHYSICAL_COMMANDS_DISABLED", "AUTONOMOUS_COMMANDS_DISABLED"):
+        body = {
+            "success": False,
+            "error": (
+                "physical commands are disabled by deployment policy"
+                if code == "PHYSICAL_COMMANDS_DISABLED"
+                else "autonomous commands are disabled by deployment policy"
+            ),
+            "code": code,
+            "read_only": True,
+        }
+        status = 503
+    elif code == "CONFIRMATION_REJECTED":
+        _log_audit(
+            tenant_id,
+            "fleet.command_confirmation_rejected",
+            target=device_id,
+            details={"command": command, "reason": "invalid_or_expired"},
+        )
+        body = {
+            "success": False,
+            "error": "invalid, expired, or already used confirmation",
+        }
+        status = 409
+    else:
+        body = {
+            "success": False,
+            "error": "A one-time human confirmation is required before this command.",
+            "code": code or "CONFIRMATION_REQUIRED",
+            "requires_confirmation": True,
+        }
+        status = 403
+    return jsonify(body), status
+
+
 def _execute_device_command(device_id: str, command: str, tenant_id: str = None):
     """Execute a command on a device. Shared by restart/identify endpoints.
 
@@ -3276,6 +3383,37 @@ def _execute_device_command(device_id: str, command: str, tenant_id: str = None)
             tid,
             safety_result.reason or "SafetyEngine blocked action",
         )
+
+    from services.command_gate import (
+        authorize_adapter_dispatch,
+        observed_at_from_device,
+    )
+
+    from flask import has_request_context
+
+    in_request = has_request_context()
+    token = None
+    if in_request:
+        body = request.get_json(silent=True)
+        if isinstance(body, dict):
+            token = body.get("confirmation_token")
+    observed_at = observed_at_from_device(device)
+    latest_fn = getattr(type(_registry), "_latest_telemetry_by_device", None)
+    if not observed_at and callable(latest_fn):
+        latest = latest_fn(_registry, tid).get(device_id) or {}
+        observed_at = observed_at_from_device({"telemetry": latest})
+    decision = authorize_adapter_dispatch(
+        source="human" if in_request else "automation",
+        tenant_id=tid,
+        device_id=device_id,
+        command=command,
+        parameters={},
+        confirmation_token=token,
+        observed_at=observed_at,
+        require_confirmation=requires_confirmation(command),
+    )
+    if not decision.allowed:
+        return _fleet_dispatch_refusal(decision, device_id, command, tid)
 
     from services import operation_ledger
 

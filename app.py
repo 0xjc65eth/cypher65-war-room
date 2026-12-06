@@ -644,6 +644,26 @@ def rate_limit():
             del _rate_limit_store[k]
 
 
+@app.before_request
+def reject_unprincipled_mutation():
+    """Dangerous POSTs need a real principal. Runs in tests; localhost is not one."""
+    from services.mutation_auth import has_mutation_principal, is_dangerous_mutation
+
+    if not is_dangerous_mutation(request.path, request.method):
+        return None
+    if has_mutation_principal():
+        return None
+    return (
+        jsonify(
+            {
+                "error": "authentication required",
+                "code": "PRINCIPAL_REQUIRED",
+            }
+        ),
+        401,
+    )
+
+
 @app.after_request
 def add_cors_headers(response):
     """Env-gated CORS for the React Native mobile companion.
@@ -1235,15 +1255,7 @@ def _auto_seed_core_devices(registry):
             log.info(
                 "[core] replacing %d stale test devices with fresh ones", len(existing)
             )
-            # Clear stale test devices from DB
-            try:
-                conn = sqlite3.connect(registry.db_path)
-                c = conn.cursor()
-                c.execute("DELETE FROM devices")
-                conn.commit()
-                conn.close()
-            except Exception:
-                pass
+            # In-memory only. Historical ``devices`` rows are not deleted.
             registry.devices.clear()
         else:
             log = logging.getLogger("cypher65.app")
@@ -1977,10 +1989,18 @@ def _audit_automation_result(
 
 
 def _execute_command_for_automation(
-    device_id: str, command: str, parameters: Dict[str, Any]
+    device_id: str,
+    command: str,
+    parameters: Dict[str, Any],
+    confirmation_token: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Adapter used by AutomationEngine to run a device command through the
-    same path as the REST endpoint (lookup, supports, safety, execute)."""
+    """Adapter used by AutomationEngine. Dispatch uses the same gate as the
+    human command route: flags, confirmation, fresh sample, then audit."""
+    from services.command_gate import (
+        authorize_adapter_dispatch,
+        observed_at_from_device,
+    )
+
     if not _safety_policy.can_execute_autonomous_command():
         return {
             "success": False,
@@ -2005,6 +2025,22 @@ def _execute_command_for_automation(
     safety_result = _safety_engine.validate_command(device, command, parameters)
     if not safety_result.allowed:
         return {"success": False, "error": safety_result.reason}
+    decision = authorize_adapter_dispatch(
+        source="automation",
+        tenant_id="default",
+        device_id=device_id,
+        command=command,
+        parameters=parameters,
+        confirmation_token=confirmation_token,
+        observed_at=observed_at_from_device(device),
+        require_confirmation=True,
+    )
+    if not decision.allowed:
+        return {
+            "success": False,
+            "error": decision.code,
+            "code": decision.code,
+        }
     from services import operation_ledger as _operation_ledger
 
     operation = _operation_ledger.claim_operation(
