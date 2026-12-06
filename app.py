@@ -1989,10 +1989,18 @@ def _audit_automation_result(
 
 
 def _execute_command_for_automation(
-    device_id: str, command: str, parameters: Dict[str, Any]
+    device_id: str,
+    command: str,
+    parameters: Dict[str, Any],
+    confirmation_token: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Adapter used by AutomationEngine to run a device command through the
-    same path as the REST endpoint (lookup, supports, safety, execute)."""
+    """Adapter used by AutomationEngine. Dispatch uses the same gate as the
+    human command route: flags, confirmation, fresh sample, then audit."""
+    from services.command_gate import (
+        authorize_adapter_dispatch,
+        observed_at_from_device,
+    )
+
     if not _safety_policy.can_execute_autonomous_command():
         return {
             "success": False,
@@ -2017,6 +2025,22 @@ def _execute_command_for_automation(
     safety_result = _safety_engine.validate_command(device, command, parameters)
     if not safety_result.allowed:
         return {"success": False, "error": safety_result.reason}
+    decision = authorize_adapter_dispatch(
+        source="automation",
+        tenant_id="default",
+        device_id=device_id,
+        command=command,
+        parameters=parameters,
+        confirmation_token=confirmation_token,
+        observed_at=observed_at_from_device(device),
+        require_confirmation=True,
+    )
+    if not decision.allowed:
+        return {
+            "success": False,
+            "error": decision.code,
+            "code": decision.code,
+        }
     from services import operation_ledger as _operation_ledger
 
     operation = _operation_ledger.claim_operation(
