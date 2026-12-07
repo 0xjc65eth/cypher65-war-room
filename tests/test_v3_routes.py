@@ -11,6 +11,7 @@ def client(tmp_path):
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text('<div id="root"></div>')
     (dist / "assets" / "app.js").write_text("console.log(1)")
+    (tmp_path / "secret.txt").write_text("TOP-SECRET-SENTINEL")
     old = app.config.get("V3_DIST_DIR")
     app.config["V3_DIST_DIR"] = str(dist)
     app.config["TESTING"] = True
@@ -47,9 +48,33 @@ def test_v3_missing_asset_is_404(client):
     assert client.get("/v3/assets/nao-existe.js").status_code == 404
 
 
-@pytest.mark.parametrize("p", ["/v3/assets/../../app.py", "/v3/assets/..%2f..%2fapp.py"])
+@pytest.mark.parametrize("p", [
+    "/v3/assets/../../secret.txt",
+    "/v3/assets/..%2f..%2fsecret.txt",
+    "/v3/assets/..%2f..%2f..%2fsecret.txt",
+])
 def test_v3_traversal_is_404(client, p):
-    assert client.get(p).status_code == 404
+    r = client.get(p)
+    assert r.status_code == 404
+    assert b"TOP-SECRET-SENTINEL" not in r.data
+
+
+@pytest.mark.parametrize("p", ["/v3/..%2fsecret.txt", "/v3/..%2f..%2fsecret.txt"])
+def test_v3_catch_all_traversal_never_reads_filesystem(client, p):
+    # The SPA catch-all never maps subpath to a file: it serves index.html
+    # (deep-link fallback by design), never the sentinel outside dist.
+    r = client.get(p)
+    assert b"TOP-SECRET-SENTINEL" not in r.data
+    assert b'id="root"' in r.data
+
+
+def test_v3_asset_304_keeps_immutable_cache_control(client):
+    first = client.get("/v3/assets/app.js")
+    etag = first.headers["ETag"]
+    r = client.get("/v3/assets/app.js", headers={"If-None-Match": etag})
+    assert r.status_code == 304
+    cc = r.headers["Cache-Control"]
+    assert "immutable" in cc and "max-age=31536000" in cc and "no-store" not in cc
 
 
 def test_v3_missing_build_is_503(client_no_dist):

@@ -748,7 +748,7 @@ def add_cache_headers(response):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
-    elif path.startswith("/v3/assets/") and response.status_code == 200:
+    elif path.startswith("/v3/assets/") and response.status_code in (200, 304):
         # Hashed Vite assets: v3 blueprint sets its own immutable Cache-Control.
         pass
     elif path.startswith("/static/"):
