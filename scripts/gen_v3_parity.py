@@ -24,6 +24,7 @@ TEMPLATES = ROOT / "templates"
 SPEC_DIR = ROOT / "tests" / "e2e"
 STATIC_DIR = ROOT / "static"
 JS_SRC_DIR = STATIC_DIR / "src"
+REGISTRY_TS = ROOT / "web" / "src" / "nav" / "registry.ts"
 
 # (arquivo em templates/, rota pública no legado)
 PAGES = (
@@ -34,10 +35,21 @@ PAGES = (
 
 DOCS_RULE = (
     "`<section>` com a classe `doc-section` (as 13 subseções `docs-*` dentro de "
-    "`#section-docs`) é documentação e não gera linha; `#section-docs` em si "
-    "(módulo `docs`) gera uma linha. Toda outra `<section>` do `dashboard.html`, "
-    "inclusive as aninhadas e as sem `id`, gera uma linha."
+    "`#section-docs`) é documentação e não gera linha, exceto quando é `legacyAnchor` "
+    "de uma seção v3 em `web/src/nav/registry.ts` (tipo `documentação`); `#section-docs` "
+    "em si (módulo `docs`) gera uma linha. Toda outra `<section>` do `dashboard.html`, "
+    "inclusive as aninhadas e as sem `id`, gera uma linha (tipo `painel`)."
 )
+
+ROWS_RULE = (
+    "Além das `<section>`: todo elemento `.modal-overlay` com `id` gera uma linha do tipo "
+    "`modal` (Auto-Pilot, pagamentos, carteira, login etc. — spec §9: cada operação real "
+    "precisa de linha e E2E próprio), e todo outro elemento que seja `legacyAnchor` de uma "
+    "seção v3 gera uma linha do tipo `elemento`. Módulo de modal/elemento = o `data-module` "
+    "do próprio elemento ou o herdado da linha que o contém; `—` quando não há."
+)
+
+KIND_ORDER = ("painel", "modal", "elemento", "documentação")
 
 _VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
 _API_RE = re.compile(r"/api/[A-Za-z0-9_\-./]*[A-Za-z0-9_\-]")
@@ -52,11 +64,13 @@ def _norm(text: str) -> str:
 
 
 class _PanelParser(HTMLParser):
-    """Coleta cada <section> (aninhadas inclusive) em ordem de abertura."""
+    """Coleta cada <section> (aninhadas inclusive), cada `.modal-overlay[id]` e cada
+    elemento cujo id está em `anchors`, em ordem de abertura."""
 
-    def __init__(self, html: str):
+    def __init__(self, html: str, anchors=frozenset()):
         super().__init__(convert_charrefs=True)
         self.html = html
+        self.anchors = frozenset(anchors)
         self._line_starts = [0]
         for m in re.finditer("\n", html):
             self._line_starts.append(m.end())
@@ -80,16 +94,26 @@ class _PanelParser(HTMLParser):
         a = {k: (v or "") for k, v in attrs}
         classes = a.get("class", "").split()
         sec_idx = None
+        el_id = a.get("id", "")
         if tag == "section":
+            kind = "painel"
+        elif el_id and "modal-overlay" in classes:
+            kind = "modal"
+        elif el_id and el_id in self.anchors:
+            kind = "elemento"
+        else:
+            kind = None
+        if kind is not None:
             parent = self._current_section()
             own = a.get("data-module", "").split()
             inherited = self.sections[parent]["modules"] if parent is not None else []
             self.sections.append({
-                "id": a.get("id", ""),
+                "id": el_id,
+                "kind": kind,
                 "eyebrow": "",
                 "label": _norm(a.get("aria-label", "")),
                 "modules": own or list(inherited),
-                "docs": "doc-section" in classes,
+                "docs": kind == "painel" and "doc-section" in classes,
                 "cls": classes[0] if classes else "",
                 "start": self._offset(),
                 "end": None,
@@ -100,7 +124,11 @@ class _PanelParser(HTMLParser):
         cur = self._current_section()
         if cur is not None and self._capture is None:
             sec = self.sections[cur]
-            if "panel__eyebrow" in classes and not sec["eyebrow"]:
+            # Título próprio de modal / seção de docs: só no tipo correspondente,
+            # para não mudar o rótulo de nenhuma <section> de painel.
+            title_cls = ("modal__title" in classes and sec["kind"] == "modal") or (
+                "doc-section__title" in classes and sec["docs"])
+            if ("panel__eyebrow" in classes or title_cls) and not sec["eyebrow"]:
                 self._capture = {"kind": "eyebrow", "sec": cur, "depth": len(self._stack), "parts": []}
             elif "section__header" in classes and not sec["has_header"]:
                 self._capture = {"kind": "header", "sec": cur, "depth": len(self._stack), "parts": []}
@@ -139,8 +167,8 @@ class _PanelParser(HTMLParser):
                 sec["end"] = len(self.html)
 
 
-def _parse(html: str) -> list[dict]:
-    parser = _PanelParser(html)
+def _parse(html: str, anchors=frozenset()) -> list[dict]:
+    parser = _PanelParser(html, anchors)
     parser.feed(html)
     parser.close()
     return parser.sections
@@ -148,18 +176,25 @@ def _parse(html: str) -> list[dict]:
 
 def count_sections(html: str) -> tuple[int, int]:
     """(total de <section>, quantas são documentação)."""
-    secs = _parse(html)
+    secs = [s for s in _parse(html) if s["kind"] == "painel"]
     return len(secs), sum(1 for s in secs if s["docs"])
 
 
-def extract_panels(html: str) -> list[dict]:
-    """Uma linha por <section> que não seja documentação, em ordem de abertura."""
+def extract_panels(html: str, anchors=frozenset()) -> list[dict]:
+    """Uma linha por <section> que não seja documentação, por `.modal-overlay[id]` e por
+    elemento cujo id está em `anchors` (âncoras do registry v3), em ordem de abertura.
+    Seção de documentação só gera linha quando é âncora (tipo `documentação`)."""
+    anchors = frozenset(anchors)
     panels = []
-    for s in _parse(html):
+    for s in _parse(html, anchors):
+        kind = s["kind"]
         if s["docs"]:
-            continue
+            if s["id"] not in anchors:
+                continue
+            kind = "documentação"
         panels.append({
             "id": s["id"],
+            "kind": kind,
             "eyebrow": s["eyebrow"],
             "modules": s["modules"],
             "label": s["label"],
@@ -167,6 +202,27 @@ def extract_panels(html: str) -> list[dict]:
             "apis": _find_apis(html[s["start"]:s["end"]]),
         })
     return panels
+
+
+_REGISTRY_RE = re.compile(
+    r"""\bid:\s*'([\w-]+)'|\bs\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)""")
+
+
+def parse_registry(text: str) -> list[dict]:
+    """Seções de `web/src/nav/registry.ts` (leitura textual, sem executar TS), em ordem:
+    [{"module", "section", "label", "anchor"}]. `anchor` = `legacyAnchor`."""
+    out, module = [], ""
+    for m in _REGISTRY_RE.finditer(text):
+        if m.group(1):
+            module = m.group(1)
+        else:
+            out.append({"module": module, "section": m.group(2), "label": m.group(3), "anchor": m.group(4)})
+    return out
+
+
+def registry_dom_anchors(registry: list[dict]) -> set[str]:
+    """Âncoras que apontam para um id do `dashboard.html` (as que começam com `/` são páginas)."""
+    return {r["anchor"] for r in registry if not r["anchor"].startswith("/")}
 
 
 _TITLE_RE = re.compile(r"""\btest(?:\.describe)?\(\s*(['"`])(.*?)\1""", re.S)
@@ -306,7 +362,16 @@ def _specs_for_page(file: str, specs: list[dict]) -> list[str]:
             if s["file"].removesuffix(".spec.js") == slug or slug in s.get("mentions", ())]
 
 
-def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = None, unassigned=None) -> str:
+def _v3_cell(anchor: str, registry) -> str:
+    return _code_list([f"{r['module']}/{r['section']}" for r in registry or () if anchor and r["anchor"] == anchor])
+
+
+def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = None, unassigned=None,
+                    registry=None) -> str:
+    counts = {k: sum(1 for p in panels if p.get("kind", "painel") == k) for k in KIND_ORDER}
+    breakdown = ", ".join(f"{k} {counts[k]}" for k in KIND_ORDER)
+    if docs_excluded is not None:
+        breakdown += f"; excluídas {docs_excluded} seções de documentação"
     out = [
         "# War Room v3 — lista de paridade e auditoria de timestamps",
         "",
@@ -319,8 +384,9 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
         "",
         f"**Regra de seções de documentação:** {DOCS_RULE}",
         "",
-        f"- Linhas de painel (`dashboard.html`): {len(panels)}"
-        + (f" (excluídas {docs_excluded} seções de documentação)" if docs_excluded is not None else ""),
+        f"**Regra de modais e elementos:** {ROWS_RULE}",
+        "",
+        f"- Linhas do `dashboard.html`: {len(panels)} ({breakdown})",
         f"- Páginas separadas: {len(pages)}",
         f"- Specs E2E legados: {len(specs)}",
         f"- Rotas `/api`: {len(routes)}",
@@ -332,10 +398,11 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
         "(ou um id filho `id-...`) ou chamam, num salto, uma função que o cita; célula `—` = nenhuma rota atribuída com segurança (inclui painéis alimentados por dados de `/api/snapshot`; veja "
         "\"Rotas não atribuídas\"). `Spec legado`: specs que citam o id do painel, uma rota "
         "atribuída a ele ou o seu `[data-module=...]` (este último é amplo: vale para todos os "
-        "painéis do módulo).",
+        "painéis do módulo). `Seção v3`: seções de `web/src/nav/registry.ts` cujo `legacyAnchor` "
+        "é esta linha (`módulo/seção`); `—` = nenhuma seção v3 aponta para ela ainda.",
         "",
-        "| Módulo | Função | Origem | Rotas de API | Spec legado | Status v3 |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Módulo | Tipo | Função | Origem | Rotas de API | Spec legado | Seção v3 | Status v3 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for p in panels:
         cls = f".{p['cls']}" if p.get("cls") else "sem classe"
@@ -343,12 +410,12 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
         origin = f"dashboard.html#{p['id']}" if p["id"] else f"dashboard.html (seção sem id: {cls})"
         mods = ", ".join(p["modules"]) if p["modules"] else "—"
         out.append("| " + " | ".join([
-            _cell(mods), _cell(func), f"`{_cell(origin)}`", _code_list(p.get("apis", [])),
-            _code_list(_specs_for_panel(p, specs)), "falta"]) + " |")
+            _cell(mods), p.get("kind", "painel"), _cell(func), f"`{_cell(origin)}`", _code_list(p.get("apis", [])),
+            _code_list(_specs_for_panel(p, specs)), _v3_cell(p["id"], registry), "falta"]) + " |")
     for pg in pages:
         out.append("| " + " | ".join([
-            "página separada", _cell(pg["title"]), f"`{_cell(pg['file'])}`", _code_list(pg.get("apis", [])),
-            _code_list(_specs_for_page(pg["file"], specs)), "falta"]) + " |")
+            "página separada", "página", _cell(pg["title"]), f"`{_cell(pg['file'])}`", _code_list(pg.get("apis", [])),
+            _code_list(_specs_for_page(pg["file"], specs)), _v3_cell(pg.get("route", ""), registry), "falta"]) + " |")
     out += ["", "## Specs E2E legados", "", "| Arquivo | Título |", "| --- | --- |"]
     for s in specs:
         out.append(f"| `{_cell(s['file'])}` | {_cell(s['title'])} |")
@@ -394,17 +461,19 @@ def _load_app():
 
 def main() -> int:
     html = (TEMPLATES / "dashboard.html").read_text(encoding="utf-8")
+    registry = parse_registry(REGISTRY_TS.read_text(encoding="utf-8"))
     _total, docs = count_sections(html)
     pages = []
-    for file, _route in PAGES:
+    for file, route in PAGES:
         page_html = (TEMPLATES / file).read_text(encoding="utf-8")
-        pages.append(extract_page(page_html, file, _page_script(page_html)))
-    panels = extract_panels(html)
+        pages.append({**extract_page(page_html, file, _page_script(page_html)), "route": route})
+    panels = extract_panels(html, anchors=registry_dom_anchors(registry))
+    docs_excluded = docs - sum(1 for p in panels if p["kind"] == "documentação")
     sources = {p.name: p.read_text(encoding="utf-8", errors="replace")
                for p in sorted(JS_SRC_DIR.glob("*.js"))}
     unassigned = attach_js_routes(panels, sources)
     md = render_markdown(panels, pages, extract_specs(SPEC_DIR), list_api_routes(_load_app()),
-                         docs_excluded=docs, unassigned=unassigned)
+                         docs_excluded=docs_excluded, unassigned=unassigned, registry=registry)
     sys.stdout.write(md)
     return 0
 
