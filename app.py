@@ -321,6 +321,11 @@ app.register_blueprint(admin_bp)
 # `/api/stream` (EventSource) — fan-out in-process, ver services/sse.py.
 app.register_blueprint(sse_bp)
 
+# ── Register v3 SPA blueprint (React build served from web/dist) ───────
+from routes.v3_routes import v3_bp
+
+app.register_blueprint(v3_bp)
+
 # ━━ Simple in-memory rate limiter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # Keyed by TENANT (JWT sub) when authenticated, by IP for anonymous traffic.
 # Behind the Render proxy every user shares the same remote_addr, so an
@@ -743,6 +748,9 @@ def add_cache_headers(response):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+    elif path.startswith("/v3/assets/") and response.status_code == 200:
+        # Hashed Vite assets: v3 blueprint sets its own immutable Cache-Control.
+        pass
     elif path.startswith("/static/"):
         # Static assets: short cache (5 min) so updates propagate
         response.headers["Cache-Control"] = "public, max-age=300"
@@ -803,6 +811,7 @@ from services.sentry_telemetry import (
 
 _SENTRY_CFG = _get_sentry_config()
 _SENTRY_DSN = _SENTRY_CFG["dsn"]
+app.config["V3_SENTRY_DSN"] = _SENTRY_DSN
 _SENTRY_TRACES_SAMPLE_RATE = _SENTRY_CFG["traces_sample_rate"]
 _SENTRY_ENVIRONMENT = _SENTRY_CFG["environment"]
 _init_sentry()  # logs "[monitor] Sentry enabled/skipped"; no-op without DSN

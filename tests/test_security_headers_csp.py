@@ -98,3 +98,27 @@ def test_index_response_csp_unchanged_without_dsn(monkeypatch):
     monkeypatch.setattr(app_module, "_SENTRY_DSN", "")
     resp = app_module.app.test_client().get("/")
     assert resp.headers.get("Content-Security-Policy") == LEGACY_CSP
+
+
+# ── /v3 strict CSP ──────────────────────────────────────────────────────────
+from services.security_headers import build_v3_csp  # noqa: E402
+
+
+def _directive(csp, name):
+    return [d.strip() for d in csp.split(";") if d.strip().startswith(name)][0]
+
+
+def test_v3_csp_script_src_is_exactly_self():
+    csp = build_v3_csp()
+    assert _directive(csp, "script-src") == "script-src 'self'"
+    assert "jsdelivr" not in csp
+
+
+def test_v3_csp_with_valid_dsn_adds_sentry_origins():
+    csp = build_v3_csp("https://abc@o1.ingest.sentry.io/123")
+    assert SENTRY_SDK_ORIGIN in _directive(csp, "script-src")
+    assert "https://o1.ingest.sentry.io" in _directive(csp, "connect-src")
+
+
+def test_v3_csp_with_malformed_dsn_is_identical_to_base():
+    assert build_v3_csp("not a dsn; script-src *") == build_v3_csp()

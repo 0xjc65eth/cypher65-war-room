@@ -66,3 +66,31 @@ def build_csp(sentry_dsn=None) -> str:
         "connect-src 'self' https://cdn.jsdelivr.net;",
         f"connect-src 'self' https://cdn.jsdelivr.net {ingest};",
     )
+
+
+V3_BASE_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'self'; "
+    "form-action 'self'"
+)
+
+
+def build_v3_csp(sentry_dsn=None) -> str:
+    """Strict CSP for the /v3 React SPA: no inline scripts, no CDN origins.
+
+    Sentry origins are added only for a well-formed DSN (same fail-closed
+    rule as ``build_csp``).
+    """
+    ingest = sentry_ingest_origin(sentry_dsn)
+    if not ingest:
+        return V3_BASE_CSP
+    return V3_BASE_CSP.replace(
+        "script-src 'self';", f"script-src 'self' {SENTRY_SDK_ORIGIN};"
+    ).replace("connect-src 'self';", f"connect-src 'self' {ingest};")
