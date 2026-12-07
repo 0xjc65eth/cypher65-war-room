@@ -327,6 +327,38 @@ jobs:
         continue-on-error: true
         run: npx knip --reporter=compact || true
 
+  v3-web:
+    name: "v3-web: typecheck + vitest + build"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck (tsc --noEmit)
+        run: npm run typecheck
+
+      - name: Vitest
+        run: npm test -- --run
+
+      - name: Build
+        run: npm run build
+
   # Combined frontend pipeline (Issue #62) — runs EVERYTHING frontend in
   # one command as a blocking PR check: DOM guards + self-test, JS core,
   # mobile XSS guards + self-test, and the visual audit (audit_ui --all:
