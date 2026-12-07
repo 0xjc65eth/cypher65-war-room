@@ -114,10 +114,103 @@ def test_render_is_deterministic_and_timestamp_free():
     assert _render() == _render()
 
 
-def test_cli_does_not_touch_real_db_env():
-    # o CLI redireciona DB_PATH antes de importar app.py
-    src = (ROOT / "scripts" / "gen_v3_parity.py").read_text(encoding="utf-8")
-    assert "DB_PATH" in src
-    out = subprocess.run([sys.executable, "-c", "import ast,sys;ast.parse(open(sys.argv[1]).read())",
-                          str(ROOT / "scripts" / "gen_v3_parity.py")], capture_output=True)
-    assert out.returncode == 0
+JS_FIXTURE = ROOT / "tests" / "fixtures" / "v3_parity" / "js" / "10-sample.js"
+
+
+def _attributed():
+    panels = _panels()
+    unassigned = gen.attach_js_routes(panels, {"10-sample.js": JS_FIXTURE.read_text(encoding="utf-8")})
+    return {p["id"]: p for p in panels}, unassigned
+
+
+def test_attach_js_routes_by_function_block():
+    by_id, _ = _attributed()
+    # rota no mesmo bloco que a referência a #hero-worker; a do HTML permanece
+    assert by_id["hero-worker"]["apis"] == ["/api/worker", "/api/worker/detail", "/api/worker/summary"]
+    # referência por id filho (prefixo `account-panel-`) no mesmo bloco
+    assert by_id["account-panel"]["apis"] == ["/api/account/detail", "/api/worker/detail", "/api/worker/summary"]
+    assert by_id["events-panel"]["apis"] == ["/api/events"]
+
+
+def test_attach_js_routes_follows_one_call_hop():
+    js = (
+        "(function () {\n"
+        "  function renderHalving(s) {\n    document.getElementById('halving-panel');\n  }\n"
+        "  async function loadSnap() {\n    const r = await authFetch('/api/snap');\n    renderHalving(r);\n  }\n"
+        "  function unrelated() {\n    return authFetch('/api/other');\n  }\n"
+        "})();\n")
+    panels = [{"id": "halving-panel", "apis": [], "modules": []}, {"id": "x-panel", "apis": [], "modules": []}]
+    unassigned = gen.attach_js_routes(panels, {"a.js": js})
+    assert panels[0]["apis"] == ["/api/snap"]
+    assert panels[1]["apis"] == []
+    assert [u["route"] for u in unassigned] == ["/api/other"]
+
+
+def test_attach_js_routes_module_by_filename_fallback():
+    js = "(function () {\n  function poll() {\n    return authFetch('/api/automation/status');\n  }\n})();\n"
+    panels = [{"id": "a-panel", "apis": [], "modules": ["automations"]},
+              {"id": "b-panel", "apis": [], "modules": ["market"]}]
+    unassigned = gen.attach_js_routes(panels, {"41-automations.js": js})
+    assert panels[0]["apis"] == ["/api/automation/status"]
+    assert panels[1]["apis"] == []
+    assert unassigned == []
+
+
+def test_attach_js_routes_reports_unassigned_honestly():
+    by_id, unassigned = _attributed()
+    routes = [u["route"] for u in unassigned]
+    assert routes == ["/api/later", "/api/orphan/thing"]
+    assert unassigned[0]["files"] == ["10-sample.js"]
+    assert all("/api/orphan/thing" not in p["apis"] for p in by_id.values())
+
+
+def test_extract_specs_collects_routes_and_modules(tmp_path):
+    (tmp_path / "x.spec.js").write_text(
+        "test('x', async () => { await page.route('**/api/events*', r => r);"
+        " page.locator('[data-module=\"alerts\"]'); page.locator('#hero-worker-extra'); });")
+    spec = gen.extract_specs(tmp_path)[0]
+    assert "/api/events" in spec["routes"]
+    assert "alerts" in spec["modules"]
+
+
+def test_render_spec_links_by_id_prefix_route_and_module():
+    by_id, _ = _attributed()
+    specs = [
+        {"file": "pfx.spec.js", "title": "t", "mentions": ["hero-worker-extra"], "routes": [], "modules": []},
+        {"file": "route.spec.js", "title": "t", "mentions": [], "routes": ["/api/events"], "modules": []},
+        {"file": "mod.spec.js", "title": "t", "mentions": [], "routes": [], "modules": ["wallet"]},
+    ]
+    md = gen.render_markdown(list(by_id.values()), [], specs, [])
+    row = {ln.split(" | ")[2]: ln for ln in md.splitlines() if "dashboard.html#" in ln}
+    assert "pfx.spec.js" in row["`dashboard.html#hero-worker`"]
+    assert "route.spec.js" in row["`dashboard.html#events-panel`"]
+    assert "mod.spec.js" in row["`dashboard.html#account-panel`"]
+    assert "pfx.spec.js" not in row["`dashboard.html#events-panel`"]
+
+
+def test_render_lists_unassigned_routes_and_heuristic_note():
+    by_id, unassigned = _attributed()
+    md = gen.render_markdown(list(by_id.values()), [], [], [], unassigned=unassigned)
+    assert "## Rotas não atribuídas" in md
+    assert "| `/api/orphan/thing` | `10-sample.js` |" in md
+    assert "heurísticos" in md
+
+
+def test_load_app_redirects_db_path(tmp_path, monkeypatch):
+    sentinel = tmp_path / "real.sqlite"
+    monkeypatch.setenv("DB_PATH", str(sentinel))
+    seen = {}
+
+    class FakeApp:
+        pass
+
+    def fake_import():
+        seen["db"] = gen.os.environ["DB_PATH"]
+        return FakeApp()
+
+    monkeypatch.setattr(gen, "_import_app", fake_import)
+    app = gen._load_app()
+    assert isinstance(app, FakeApp)
+    assert seen["db"] != str(sentinel)
+    assert Path(seen["db"]).name == "war_room.sqlite"
+    assert not sentinel.exists()

@@ -10,8 +10,10 @@ temporário (o import roda init_db()); os pollers só iniciam sob __main__.
 """
 from __future__ import annotations
 
+import atexit
 import os
 import re
+import shutil
 import sys
 import tempfile
 from html.parser import HTMLParser
@@ -21,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = ROOT / "templates"
 SPEC_DIR = ROOT / "tests" / "e2e"
 STATIC_DIR = ROOT / "static"
+JS_SRC_DIR = STATIC_DIR / "src"
 
 # (arquivo em templates/, rota pública no legado)
 PAGES = (
@@ -168,6 +171,7 @@ def extract_panels(html: str) -> list[dict]:
 
 _TITLE_RE = re.compile(r"""\btest(?:\.describe)?\(\s*(['"`])(.*?)\1""", re.S)
 _TOKEN_RE = re.compile(r"[A-Za-z][\w-]*")
+_MODULE_SEL_RE = re.compile(r"""data-module\s*[~|^$*]?=\s*\\?["']?([\w-]+)""")
 
 
 def extract_specs(spec_dir: Path) -> list[dict]:
@@ -180,8 +184,89 @@ def extract_specs(spec_dir: Path) -> list[dict]:
             "file": path.name,
             "title": _norm(m.group(2)) if m else path.stem,
             "mentions": sorted(set(_TOKEN_RE.findall(text))),
+            "routes": _find_apis(text),
+            "modules": sorted(set(_MODULE_SEL_RE.findall(text))),
         })
     return specs
+
+
+_FUNC_START_RE = re.compile(
+    r"^ {0,2}(?:(?:async\s+)?function\b|(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:\(|function\b|\w+\s*=>))")
+_MAX_TOP_INDENT = 2
+
+
+def _js_blocks(text: str) -> list[str]:
+    """Divide o JS em blocos de função de nível superior (heurística por indentação)."""
+    blocks: list[list[str]] = [[]]
+    for line in text.splitlines():
+        if _FUNC_START_RE.match(line):
+            blocks.append([])
+        blocks[-1].append(line)
+    return ["\n".join(b) for b in blocks]
+
+
+def _block_refs_panel(block: str, panel_id: str) -> bool:
+    """O bloco cita o id do painel (string/seletor exato) ou um id filho `id-...`."""
+    pat = r"""(?<![\w-])""" + re.escape(panel_id) + r"""(?:-[\w-]*)?(?![\w-])"""
+    for m in re.finditer(pat, block):
+        before = block[max(0, m.start() - 1):m.start()]
+        if before in ("'", '"', "`", "#"):
+            return True
+    return False
+
+
+_FUNC_NAME_RE = re.compile(r"^ {0,2}(?:(?:async\s+)?function\s+(\w+)|(?:const|let|var)\s+(\w+)\s*=)")
+
+
+def _block_name(block: str) -> str:
+    m = _FUNC_NAME_RE.match(block.lstrip("\n").split("\n", 1)[0])
+    return (m.group(1) or m.group(2)) if m else ""
+
+
+def attach_js_routes(panels: list[dict], sources: dict[str, str]) -> list[dict]:
+    """Atribui rotas /api de blocos JS aos painéis que o bloco (ou uma função que ele
+    chama, um salto) referencia pelo id.
+
+    Altera `panels[i]["apis"]` (união ordenada). Devolve as rotas que nenhum bloco
+    justificou: [{"route", "files"}], ordenadas. Heurística; ver nota no documento gerado.
+    """
+    blocks: list[tuple[str, str, str]] = []  # (arquivo, nome, texto)
+    for name in sorted(sources):
+        for text in _js_blocks(sources[name]):
+            blocks.append((name, _block_name(text), text))
+    by_name: dict[str, list[str]] = {}
+    for _f, bname, text in blocks:
+        if bname:
+            by_name.setdefault(bname, []).append(text)
+    ids = [p for p in panels if p["id"]]
+    attributed: set[str] = set()
+    found: dict[str, set[str]] = {}
+    for fname, bname, text in blocks:
+        routes = _find_apis(text)
+        if not routes:
+            continue
+        for r in routes:
+            found.setdefault(r, set()).add(fname)
+        scope = [text]
+        for callee, texts in by_name.items():
+            if callee != bname and re.search(r"(?<![\w.])" + re.escape(callee) + r"\s*\(", text):
+                scope.extend(texts)
+        for p in ids:
+            if any(_block_refs_panel(t, p["id"]) for t in scope):
+                p["apis"] = sorted(set(p["apis"]) | set(routes))
+                attributed.update(routes)
+    # Segundo nível (mais frouxo): rota ainda sem painel num arquivo cujo nome cita um data-module
+    # (ex.: 41-automations.js -> módulo `automations`) vai para os painéis desse módulo.
+    for r, files in sorted(found.items()):
+        if r in attributed:
+            continue
+        stems = {t for f in files for t in re.sub(r"^\d+[a-z]?-", "", f[:-3]).split("-")}
+        targets = [p for p in panels if stems & set(p.get("modules", ()))]
+        for p in targets:
+            p["apis"] = sorted(set(p["apis"]) | {r})
+        if targets:
+            attributed.add(r)
+    return [{"route": r, "files": sorted(f)} for r, f in sorted(found.items()) if r not in attributed]
 
 
 def extract_page(html: str, file: str, script: str = "") -> dict:
@@ -204,10 +289,19 @@ def _code_list(items: list[str]) -> str:
     return "<br>".join(f"`{_cell(i)}`" for i in items) if items else "—"
 
 
-def _specs_for_panel(panel_id: str, specs: list[dict]) -> list[str]:
-    if not panel_id:
-        return []
-    return [s["file"] for s in specs if panel_id in s.get("mentions", ())]
+def _specs_for_panel(panel: dict, specs: list[dict]) -> list[str]:
+    """Spec cita o id (ou id filho `id-...`), uma rota atribuída ao painel ou seu data-module."""
+    pid = panel["id"]
+    routes = set(panel.get("apis", ()))
+    modules = set(panel.get("modules", ()))
+    hits = []
+    for s in specs:
+        by_id = bool(pid) and any(t == pid or t.startswith(pid + "-") for t in s.get("mentions", ()))
+        by_route = bool(routes & set(s.get("routes", ())))
+        by_module = bool(modules & set(s.get("modules", ())))
+        if by_id or by_route or by_module:
+            hits.append(s["file"])
+    return hits
 
 
 def _specs_for_page(file: str, specs: list[dict]) -> list[str]:
@@ -216,7 +310,7 @@ def _specs_for_page(file: str, specs: list[dict]) -> list[str]:
             if s["file"].removesuffix(".spec.js") == slug or slug in s.get("mentions", ())]
 
 
-def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = None) -> str:
+def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = None, unassigned=None) -> str:
     out = [
         "# War Room v3 — lista de paridade e auditoria de timestamps",
         "",
@@ -237,6 +331,13 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
         "",
         "## Paridade por função",
         "",
+        "> **Atenção — vínculos heurísticos, a verificar.** `Rotas de API`: literais `/api/...` do "
+        "HTML do painel e dos blocos de função de `static/src/*.js` que citam o id do painel "
+        "(ou um id filho `id-...`) ou chamam, num salto, uma função que o cita; rota ainda sem painel vai, em último caso, aos painéis cujo `data-module` aparece no nome do arquivo JS (ex.: `41-automations.js`); célula `—` = nenhuma rota atribuída com segurança (veja "
+        "\"Rotas não atribuídas\"). `Spec legado`: specs que citam o id do painel, uma rota "
+        "atribuída a ele ou o seu `[data-module=...]` (este último é amplo: vale para todos os "
+        "painéis do módulo).",
+        "",
         "| Módulo | Função | Origem | Rotas de API | Spec legado | Status v3 |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
@@ -247,7 +348,7 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
         mods = ", ".join(p["modules"]) if p["modules"] else "—"
         out.append("| " + " | ".join([
             _cell(mods), _cell(func), f"`{_cell(origin)}`", _code_list(p.get("apis", [])),
-            _code_list(_specs_for_panel(p["id"], specs)), "falta"]) + " |")
+            _code_list(_specs_for_panel(p, specs)), "falta"]) + " |")
     for pg in pages:
         out.append("| " + " | ".join([
             "página separada", _cell(pg["title"]), f"`{_cell(pg['file'])}`", _code_list(pg.get("apis", [])),
@@ -255,6 +356,12 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
     out += ["", "## Specs E2E legados", "", "| Arquivo | Título |", "| --- | --- |"]
     for s in specs:
         out.append(f"| `{_cell(s['file'])}` | {_cell(s['title'])} |")
+    out += ["", "## Rotas não atribuídas", "",
+            "Rotas `/api` citadas em `static/src/*.js` em blocos que não referenciam nenhum painel "
+            "(ou fora dos painéis listados). Nada se perde: precisam de atribuição manual na fase 2.",
+            "", "| Rota | Arquivos JS |", "| --- | --- |"]
+    for u in unassigned or []:
+        out.append(f"| `{_cell(u['route'])}` | {_code_list(u['files'])} |")
     out += [
         "", "## Rotas", "",
         "Auditoria de timestamps (spec §8): `a auditar` até alguém verificar se a resposta traz "
@@ -273,13 +380,19 @@ def _page_script(html: str) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if name and path.is_file() else ""
 
 
-def _load_app():
-    # app.py roda init_db() no import: nunca tocar o banco real.
-    os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(prefix="v3_parity_"), "war_room.sqlite")
-    os.environ.setdefault("SECRET_KEY", "test-secret-0123456789")
+def _import_app():
     sys.path.insert(0, str(ROOT))
     from app import app  # noqa: PLC0415
     return app
+
+
+def _load_app():
+    # app.py roda init_db() no import: nunca tocar o banco real.
+    tmp = tempfile.mkdtemp(prefix="v3_parity_")
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+    os.environ["DB_PATH"] = os.path.join(tmp, "war_room.sqlite")
+    os.environ.setdefault("SECRET_KEY", "test-secret-0123456789")
+    return _import_app()
 
 
 def main() -> int:
@@ -289,8 +402,12 @@ def main() -> int:
     for file, _route in PAGES:
         page_html = (TEMPLATES / file).read_text(encoding="utf-8")
         pages.append(extract_page(page_html, file, _page_script(page_html)))
-    md = render_markdown(extract_panels(html), pages, extract_specs(SPEC_DIR),
-                         list_api_routes(_load_app()), docs_excluded=docs)
+    panels = extract_panels(html)
+    sources = {p.name: p.read_text(encoding="utf-8", errors="replace")
+               for p in sorted(JS_SRC_DIR.glob("*.js"))}
+    unassigned = attach_js_routes(panels, sources)
+    md = render_markdown(panels, pages, extract_specs(SPEC_DIR), list_api_routes(_load_app()),
+                         docs_excluded=docs, unassigned=unassigned)
     sys.stdout.write(md)
     return 0
 
