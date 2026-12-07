@@ -26,6 +26,19 @@ describe('useSnapshot', () => {
     vi.unstubAllGlobals();
   });
 
+  it('accepts a tenant-scoped snapshot without worker', async () => {
+    const scoped: Snapshot = {
+      ts: 222,
+      pool: null,
+      network: { height: 1, difficulty: null, hashrate: null, stale: false },
+      btc_price: { usd: null, stale: false },
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => scoped }));
+    const { result } = renderHook(() => useSnapshot(), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current.data).toEqual(scoped));
+    expect(result.current.data?.worker).toBeUndefined();
+  });
+
   it('polls every 15s', () => {
     expect(POLL_MS).toBe(15000);
   });

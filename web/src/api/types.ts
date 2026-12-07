@@ -13,11 +13,17 @@ export interface SnapshotBtcPrice {
 }
 
 export interface Snapshot {
-  /** Unix em SEGUNDOS. */
+  /**
+   * Unix em SEGUNDOS. `0` = nenhum poll do servidor ainda (app.py boota
+   * latest_snapshot com ts: 0): idade desconhecida, nunca "agora". Ver
+   * freshness() em telemetry/freshness.ts, que já mapeia 0 para desconhecido.
+   */
   ts: number;
-  /** Dict de upstream (pool); formato não tipado na fase 1. */
-  worker: Record<string, unknown> | null;
-  pool: Record<string, unknown> | null;
+  // O formato depende do escopo do tenant: tenants nomeados recebem uma
+  // resposta filtrada (routes/dashboard_routes.py) sem `worker` — ausente
+  // (undefined), não null. Dicts de upstream; não tipados na fase 1.
+  worker?: Record<string, unknown> | null;
+  pool?: Record<string, unknown> | null;
   network: SnapshotNetwork;
   btc_price: SnapshotBtcPrice;
 }
