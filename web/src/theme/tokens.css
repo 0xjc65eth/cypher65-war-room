@@ -1,0 +1,15 @@
+:root {
+  --bg: #070808;
+  --surface: #111213;
+  --surface-2: #1a1b1d;
+  --border: #2a2c2e;
+  --border-strong: #35373a;
+  --text: #eaeaea;
+  --text-muted: #909296;
+  --brand: #f7931a;
+  --green: #00c853;
+  --amber: #ffb300;
+  --red: #ff1744;
+  --font-sans: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
