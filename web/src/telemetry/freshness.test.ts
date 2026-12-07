@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STALE_AFTER_SEC, formatAge, freshness } from './freshness';
+import { GENESIS_TS, STALE_AFTER_SEC, formatAge, freshness } from './freshness';
 
 const now = 1_800_000_000_000;
 
@@ -17,6 +17,17 @@ describe('freshness', () => {
   });
   it('relógio adiantado não gera idade negativa', () => {
     expect(freshness(1_800_000_000 + 30, now)).toEqual({ state: 'live', ageSec: 0 });
+  });
+  it('timestamp mais de 300 s no futuro é unknown (relógio do servidor não confiável)', () => {
+    expect(freshness(1_800_000_000 + 300, now)).toEqual({ state: 'live', ageSec: 0 });
+    expect(freshness(1_800_000_000 + 301, now)).toEqual({ state: 'unknown', ageSec: null });
+    expect(freshness(1_800_000_000 * 1000, now)).toEqual({ state: 'unknown', ageSec: null });
+  });
+  it('timestamp anterior ao bloco gênese do Bitcoin é unknown', () => {
+    expect(GENESIS_TS).toBe(1231006505);
+    expect(freshness(1231006504, now)).toEqual({ state: 'unknown', ageSec: null });
+    expect(freshness(5, now)).toEqual({ state: 'unknown', ageSec: null });
+    expect(freshness(1231006505, now).state).toBe('stale');
   });
   it('respeita o limite staleAfterSec', () => {
     expect(STALE_AFTER_SEC).toBe(150);

@@ -7,3 +7,4 @@
 .reading--live .reading__state { color: var(--green); }
 .reading--stale .reading__state { color: var(--amber); }
 .reading--unknown .reading__state { color: var(--text-muted); }
+.reading--none .reading__state { color: var(--text-muted); }

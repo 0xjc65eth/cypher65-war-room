@@ -18,7 +18,10 @@ function snap(over: Partial<Snapshot> = {}): Snapshot {
     network: { height: 900000, difficulty: null, hashrate: null, stale: false },
     btc_price: { usd: 100000, stale: false },
     all_workers: [{ name: 'a' }, { name: 'b' }],
-    axe_fleet: [{ telemetry: { temperature: 61.5 } }, { telemetry: { temperature: 72 } }],
+    axe_fleet: [
+      { device_id: 'd1', status: 'ONLINE', temperature: 61.5, ts: nowSec() - 10 },
+      { device_id: 'd2', status: 'ONLINE', temperature: 72, ts: nowSec() - 12 },
+    ],
     ...over,
   };
 }
@@ -102,6 +105,36 @@ describe('Shell', () => {
     expect(within(strip).getByText('1.20')).toBeInTheDocument();
     expect(within(strip).getByText('TH/s')).toBeInTheDocument();
     expect(within(strip).getByText('há 30 s')).toBeInTheDocument();
+    expect(within(strip).queryByText('ao vivo')).toBeNull();
+    expect(within(strip).getAllByText('última leitura').length).toBe(4);
+  });
+
+  it('worker fallback (_stale): hashrate, workers and last share never say "ao vivo"', () => {
+    mockSnapshot({
+      data: snap({
+        worker: { hashrate: 1.2e12, lastSubmission: nowSec() - 30, _stale: true },
+        axe_fleet: [{ device_id: 'd1', status: 'ONLINE', temperature: 61.5, ts: nowSec() - 10 }],
+      }),
+      lastOkAtMs: Date.now(),
+    });
+    renderAt('/v3/painel');
+    const strip = screen.getByRole('region', { name: 'Estado da operação' });
+    expect(within(strip).getByText('Dados desatualizados')).toBeInTheDocument();
+    expect(within(strip).getAllByText('desatualizado')).toHaveLength(3);
+    // a temperatura vem de outra fonte (o push do equipamento), que está em dia
+    expect(within(strip).getAllByText('ao vivo')).toHaveLength(1);
+    expect(within(strip).getByText('61.5')).toBeInTheDocument();
+  });
+
+  it('a device that stopped pushing days ago never shows as the live max temperature', () => {
+    mockSnapshot({
+      data: snap({ axe_fleet: [{ device_id: 'old', status: 'ONLINE', temperature: 95, ts: nowSec() - 3 * 86400 }] }),
+      lastOkAtMs: Date.now(),
+    });
+    renderAt('/v3/painel');
+    const strip = screen.getByRole('region', { name: 'Estado da operação' });
+    expect(within(strip).queryByText('95.0')).toBeNull();
+    expect(within(strip).getByText('sem valor')).toBeInTheDocument();
   });
 
   it('fills the status strip from the snapshot', () => {
@@ -111,17 +144,23 @@ describe('Shell', () => {
     expect(within(strip).getByText('2')).toBeInTheDocument();
     expect(within(strip).getByText('72.0')).toBeInTheDocument();
     expect(within(strip).getByText('há 30 s')).toBeInTheDocument();
+    expect(within(strip).getByText('Workers')).toBeInTheDocument();
+    expect(within(strip).queryByText('Workers ativos')).toBeNull();
+    // temperatura carrega a idade do próprio equipamento (12 s), não a do snapshot (5 s)
+    expect(within(strip).getByText('há 12 s')).toBeInTheDocument();
   });
 
   it('never invents values when the snapshot lacks them', () => {
     mockSnapshot({
-      data: snap({ worker: undefined, all_workers: undefined, axe_fleet: [{ telemetry: { temperature: 900 } }] }),
+      data: snap({ worker: undefined, all_workers: undefined, axe_fleet: [{ device_id: 'd', status: 'ONLINE', temperature: 900, ts: nowSec() - 5 }] }),
       lastOkAtMs: Date.now(),
     });
     renderAt('/v3/painel');
     const strip = screen.getByRole('region', { name: 'Estado da operação' });
     expect(within(strip).getByText('Sem worker na pool')).toBeInTheDocument();
     expect(within(strip).getAllByText('—')).toHaveLength(4);
+    expect(within(strip).queryByText('ao vivo')).toBeNull();
+    expect(within(strip).getAllByText('sem valor')).toHaveLength(4);
   });
 
   it('says "Aguardando dados" before the first snapshot', () => {

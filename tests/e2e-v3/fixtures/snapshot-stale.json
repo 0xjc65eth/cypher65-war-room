@@ -1,5 +1,5 @@
 {
-  "_comment": "Test data only (Playwright v3). Stale case: ts and worker.lastSubmission are overwritten at request time to now - 900 s by tests/e2e-v3/shell.spec.js.",
+  "_comment": "Test data only (Playwright v3). Stale case: ts, worker.lastSubmission and axe_fleet[].ts are overwritten at request time to now - 900 s by tests/e2e-v3/shell.spec.js. axe_fleet uses the flat shape the backend produces (app.py _cache_axe_telemetry).",
   "ts": 0,
   "worker": {
     "workerName": "e2e-test-worker",
@@ -23,18 +23,22 @@
   ],
   "axe_fleet": [
     {
-      "id": "e2e-device-1",
+      "device_id": "e2e-device-1",
       "name": "E2E Miner 1",
-      "telemetry": {
-        "temperature": 58.4
-      }
+      "status": "ONLINE",
+      "temperature": 58.4,
+      "hashrate_hs": 500000000000,
+      "hashrate": 500000000000,
+      "ts": 0
     },
     {
-      "id": "e2e-device-2",
+      "device_id": "e2e-device-2",
       "name": "E2E Miner 2",
-      "telemetry": {
-        "temperature": 61.2
-      }
+      "status": "ONLINE",
+      "temperature": 61.2,
+      "hashrate_hs": 520000000000,
+      "hashrate": 520000000000,
+      "ts": 0
     }
   ],
   "network": {

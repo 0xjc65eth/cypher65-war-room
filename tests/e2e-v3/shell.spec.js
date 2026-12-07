@@ -47,6 +47,8 @@ function snapshotBody(fixture, ageSec) {
   delete body._comment;
   body.ts = ts;
   if (body.worker) body.worker.lastSubmission = ts - 20;
+  // Formato plano real do backend: cada equipamento traz o próprio ts.
+  for (const device of body.axe_fleet || []) device.ts = ts;
   return JSON.stringify(body);
 }
 
@@ -172,6 +174,14 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     expect(await cspViolations(page)).toEqual([]);
   });
 
+  test('faixa ao vivo: temperatura máxima vem do push do equipamento (formato plano)', async ({ page }) => {
+    await page.goto('/v3/painel');
+    await expect(banner(page).getByText('ao vivo')).toBeVisible();
+    await expect(strip(page).getByText('61.2', { exact: true })).toBeVisible();
+    await expect(strip(page).getByText('Workers', { exact: true })).toBeVisible();
+    await expect(strip(page).getByText('2', { exact: true })).toBeVisible();
+  });
+
   test('snapshot velho: faixa mostra desatualizado e a idade', async ({ page, net }) => {
     net.mode = 'stale';
     await page.goto('/v3/painel');
@@ -181,6 +191,10 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(strip(page).getByText('Dados desatualizados')).toBeVisible();
     await expect(strip(page).getByText('há 15 min').first()).toBeVisible();
     await expect(strip(page).getByText('desatualizado', { exact: true }).first()).toBeVisible();
+    await expect(strip(page).getByText('ao vivo', { exact: true })).toHaveCount(0);
+    // equipamentos que pararam de enviar há 15 min não entram na temperatura máxima
+    await expect(strip(page).getByText('61.2', { exact: true })).toHaveCount(0);
+    await expect(strip(page).getByText('sem valor', { exact: true })).toHaveCount(1);
   });
 
   test('/api/snapshot com 500: sem conexão, nenhum número inventado', async ({ page, net }) => {
@@ -191,6 +205,7 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(banner(page).getByText('nenhuma resposta recebida')).toBeVisible();
     await expect(strip(page).getByText('Sem conexão', { exact: true })).toBeVisible();
     await expect(strip(page).getByText('—')).toHaveCount(4);
+    await expect(strip(page).getByText('ao vivo', { exact: true })).toHaveCount(0);
     expect(net.snapshotHits).toBeGreaterThan(0);
   });
 

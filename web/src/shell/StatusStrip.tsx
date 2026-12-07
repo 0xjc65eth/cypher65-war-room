@@ -1,10 +1,9 @@
 import { formatAge } from '../telemetry/freshness';
 import { Reading } from '../ui/Reading';
-import type { StatusModel, Verdict } from './status';
+import type { Sourced, StatusModel, Verdict } from './status';
 
 export interface StatusStripProps {
   model: StatusModel;
-  observedAtSec?: number | null;
   nowMs: number;
 }
 
@@ -18,26 +17,34 @@ const VERDICT_TONE: Record<Verdict, 'ok' | 'warn' | 'down' | 'neutral'> = {
   Ocioso: 'warn',
 };
 
-export function StatusStrip({ model, observedAtSec, nowMs }: StatusStripProps) {
-  const common = { observedAtSec, nowMs };
+export function StatusStrip({ model, nowMs }: StatusStripProps) {
+  // Cada leitura carrega o horário e a marca de reserva da própria fonte.
+  const meta = (r: Sourced<unknown>) => ({
+    observedAtSec: r.observedAtSec,
+    forceStale: r.forceStale,
+    lastKnown: model.lastKnown,
+    nowMs,
+  });
+  const { hashrate, workers, maxTempC, lastShareAgeSec } = model;
   return (
     <section className="strip" aria-label="Estado da operação">
       <div className={`strip__verdict strip__verdict--${VERDICT_TONE[model.verdict]}`}>
         <div className="strip__label">Veredito</div>
         <div className="strip__verdict-text">{model.verdict}</div>
       </div>
-      <Reading label="Hashrate" value={model.hashrate?.value ?? null} unit={model.hashrate?.unit} {...common} />
-      <Reading label="Workers ativos" value={model.workers == null ? null : String(model.workers)} {...common} />
+      <Reading label="Hashrate" value={hashrate.value?.value ?? null} unit={hashrate.value?.unit} {...meta(hashrate)} />
+      {/* all_workers inclui workers ociosos: o rótulo não afirma "ativos". */}
+      <Reading label="Workers" value={workers.value == null ? null : String(workers.value)} {...meta(workers)} />
       <Reading
         label="Temperatura máxima"
-        value={model.maxTempC == null ? null : model.maxTempC.toFixed(1)}
+        value={maxTempC.value == null ? null : maxTempC.value.toFixed(1)}
         unit="°C"
-        {...common}
+        {...meta(maxTempC)}
       />
       <Reading
         label="Última share"
-        value={model.lastShareAgeSec == null ? null : formatAge(model.lastShareAgeSec)}
-        {...common}
+        value={lastShareAgeSec.value == null ? null : formatAge(lastShareAgeSec.value)}
+        {...meta(lastShareAgeSec)}
       />
     </section>
   );

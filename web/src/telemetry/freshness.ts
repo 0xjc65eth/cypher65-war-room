@@ -12,13 +12,32 @@ export interface Freshness {
  */
 export const STALE_AFTER_SEC = 150;
 
-/** Idade de uma leitura. Sem timestamp válido (null/undefined/0/NaN) o estado é 'unknown'. */
+/** Bloco gênese do Bitcoin (unix s). Antes disso nenhum timestamp é plausível. */
+export const GENESIS_TS = 1231006505;
+
+/**
+ * Tolerância para relógio adiantado. Além disso o timestamp não é confiável
+ * (ms passado como s, relógio errado) e a idade vira desconhecida — o legado
+ * (consoleAge em static/src/39b-dashboard.js) também trata futuro como
+ * desconhecido; aqui toleramos 5 min de deriva entre servidor e navegador.
+ */
+export const MAX_FUTURE_SKEW_SEC = 300;
+
+/**
+ * Idade de uma leitura. Sem timestamp válido (null/undefined/0/NaN, anterior
+ * ao gênese ou mais de 300 s no futuro) o estado é 'unknown'.
+ */
 export function freshness(
   observedAtSec: number | null | undefined,
   nowMs: number,
   staleAfterSec = STALE_AFTER_SEC,
 ): Freshness {
-  if (observedAtSec == null || !Number.isFinite(observedAtSec) || observedAtSec <= 0) {
+  if (
+    observedAtSec == null ||
+    !Number.isFinite(observedAtSec) ||
+    observedAtSec < GENESIS_TS ||
+    observedAtSec - nowMs / 1000 > MAX_FUTURE_SKEW_SEC
+  ) {
     return { state: 'unknown', ageSec: null };
   }
   const ageSec = Math.max(0, Math.floor(nowMs / 1000 - observedAtSec));

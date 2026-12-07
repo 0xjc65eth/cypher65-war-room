@@ -76,7 +76,7 @@ export function Shell() {
         onOpenCommand={() => setCmdOpen(true)}
         commandButtonRef={cmdButtonRef}
       />
-      <StatusStrip model={status} observedAtSec={data?.ts} nowMs={nowMs} />
+      <StatusStrip model={status} nowMs={nowMs} />
       <div className="shell__body">
         <ModuleNav />
         <main className="main">
