@@ -94,6 +94,14 @@ implementado. Prefira `python app.py` quando live-push importar.
 `render.yaml` documenta o mesmo: **nunca** rode `gunicorn app:app` sozinho
 sem o processo de workers — o dashboard ficaria vazio para sempre.
 
+**Limitação honesta (rate limiting):** o rate limiter usa um dict in-memory
+por processo. Com N workers gunicorn, cada worker tem seu próprio contador —
+o limite efetivo por IP/tenant é N × `RATE_LIMIT_PER_MINUTE`. Para o
+endpoint de auth (`AUTH_RATE_LIMIT_PER_MINUTE=10`), isso sobe para 10×N.
+No single-process (`python app.py`) o limite é exato. Um limiter
+distribuído (Redis) seria necessário para enforcement preciso em
+multi-worker; não implementado.
+
 ## 💾 Persistência no Render — backup remoto criptografado via GitHub gist
 
 > **Decisão CFO/CRO (2026-08-09):** o projeto roda no **free tier ($0)** e a
