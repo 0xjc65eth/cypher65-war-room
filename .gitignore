@@ -38,6 +38,8 @@ data/*.corrupt*
 # não deve ficar exposto publicamente em /static/*.bak.
 static/*.bak*
 static/*.bak2
+static/*.backup
+templates/*.backup
 data/*-wal
 data/*-shm
 .aider*
