@@ -1866,7 +1866,10 @@ _command_history: Dict[tuple, List[Dict[str, Any]]] = {}
 # ── Session Manager (multi-user support) ──────────────────────────────────────
 _session_manager = SessionManager()
 # /api/admin/sessions lê o store de sessões do boot via blueprint.
-_init_admin_routes(_session_manager)
+_init_admin_routes(
+    _session_manager,
+    health_provider=lambda: (latest_snapshot.get("ts"), 3 * POLL_INTERVAL),
+)
 _session_workers: dict[str, UserPollingWorker] = {}  # session_id → worker
 
 # ── Module-level SafetyEngine ────────────────────────────────────────────────

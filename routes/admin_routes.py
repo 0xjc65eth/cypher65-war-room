@@ -10,7 +10,7 @@ this module is new behaviour.
 Routes served (all under /api/admin):
   /docs-feedback, /sessions, /pool-metrics, /error-rate, /degradation-rate,
   /licenses, /analytics, /postgres-readiness, /conversion,
-  /rentals/accepted-recos
+  /rentals/accepted-recos, /metrics (V2 · E1.3, Prometheus text)
 
 The shared admin gate ``_admin_request_allowed`` now lives HERE (single
 source of truth) and is re-exported by app.py, so
@@ -59,10 +59,17 @@ _SENTRY_ENVIRONMENT = _SENTRY_CFG["environment"]
 _session_manager = None
 
 
-def init_admin_routes(session_manager):
-    """Inject the boot SessionManager (called from app.py)."""
-    global _session_manager
+def init_admin_routes(session_manager, health_provider=None):
+    """Inject the boot SessionManager and, optionally, a callable returning
+    ``(last_poll_ts, stale_after_s)`` for /api/admin/metrics (called from
+    app.py; injected to avoid importing app at module load)."""
+    global _session_manager, _health_provider
     _session_manager = session_manager
+    if health_provider is not None:
+        _health_provider = health_provider
+
+
+_health_provider = None
 
 
 def _admin_request_allowed() -> bool:
@@ -237,6 +244,51 @@ def api_admin_degradation_rate():
     finally:
         conn.close()
     return jsonify(data)
+
+
+@admin_bp.route("/metrics", methods=["GET"])
+def api_admin_metrics():
+    """Prometheus text exposition (V2 · E1.3), admin-gated like its neighbours.
+
+    Stdlib only. Unknown values are omitted rather than exported as 0, so an
+    ``absent()`` alert can tell "no data" from "zero". Point a Prometheus
+    scrape job at it with the operator X-API-Key header.
+    """
+    if not _admin_request_allowed():
+        return jsonify({"error": "admin access required"}), 403
+
+    from services import metrics_export
+    from services.sli import sli as _sli
+
+    last_ts, stale_after_s = (None, None)
+    if _health_provider is not None:
+        last_ts, stale_after_s = _health_provider()
+    errors_24h = degradations_24h = None
+    conn = get_db()
+    try:
+        try:
+            errors_24h = _error_tracker.fetch_error_rate(conn, hours=24, limit=1).get("total")
+        except Exception:  # table missing on a fresh DB → unknown, not zero
+            errors_24h = None
+        try:
+            deg = _error_tracker.fetch_degradation_rate(conn, hours=24, limit=1)
+            degradations_24h = deg.get("total")
+        except Exception:
+            degradations_24h = None
+    finally:
+        conn.close()
+    body = metrics_export.render(
+        metrics_export.collect(
+            now=int(time.time()),
+            last_poll_ts=last_ts,
+            stale_after_s=stale_after_s,
+            errors_24h=errors_24h,
+            degradations_24h=degradations_24h,
+            degradations_since_boot=getattr(_error_tracker, "_degradation_total", None),
+            sli_summary=_sli.summary(),
+        )
+    )
+    return Response(body, mimetype=None, content_type=metrics_export.CONTENT_TYPE)
 
 
 @admin_bp.route("/licenses", methods=["POST"])
