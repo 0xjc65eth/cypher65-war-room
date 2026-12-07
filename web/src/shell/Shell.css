@@ -178,3 +178,51 @@
   border-radius: 2px;
 }
 .pending__link:hover { color: var(--bg); background: var(--brand); }
+
+/* Barra de comando ⌘K */
+.cmd__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 12px 12px;
+  background: rgb(0 0 0 / 0.7);
+}
+.cmd {
+  width: 100%;
+  max-width: 560px;
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+}
+.cmd__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+}
+.cmd__input:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.cmd__list { margin: 0; padding: 0; list-style: none; overflow-y: auto; }
+.cmd__opt {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.cmd__opt--active { background: var(--surface-2); outline: 1px solid var(--text-muted); outline-offset: -1px; }
+.cmd__empty, .cmd__hint { margin: 0; padding: 10px 12px; font-size: 0.8125rem; color: var(--text-muted); }
+.cmd__hint { border-top: 1px solid var(--border); font-family: var(--font-mono); }

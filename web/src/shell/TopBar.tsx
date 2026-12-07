@@ -1,3 +1,4 @@
+import type { Ref } from 'react';
 import { Link } from 'react-router';
 import { formatAge, freshness, type FreshState } from '../telemetry/freshness';
 import { GROUP_LABELS, type Module, type Section } from '../nav/registry';
@@ -12,6 +13,7 @@ export interface TopBarProps {
   nowMs: number;
   /** Abre a barra de comando (Task 6). Sem handler o botão fica desabilitado. */
   onOpenCommand?: () => void;
+  commandButtonRef?: Ref<HTMLButtonElement>;
 }
 
 const FRESH_TEXT: Record<FreshState, string> = {
@@ -50,7 +52,7 @@ function Connection({ snapshotTs, hasData, connectionError, lastOkAtMs, nowMs }:
 }
 
 export function TopBar(props: TopBarProps) {
-  const { module, section, onOpenCommand } = props;
+  const { module, section, onOpenCommand, commandButtonRef } = props;
   return (
     <header className="topbar">
       <Link className="topbar__brand" to="/painel">
@@ -66,8 +68,8 @@ export function TopBar(props: TopBarProps) {
         ) : null}
       </nav>
       <div className="topbar__tools">
-        {/* Ponto de montagem do ⌘K: Task 6 passa onOpenCommand e renderiza a paleta no Shell. */}
         <button
+          ref={commandButtonRef}
           type="button"
           className="topbar__cmd"
           onClick={onOpenCommand}

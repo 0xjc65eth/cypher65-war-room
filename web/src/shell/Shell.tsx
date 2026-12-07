@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useSnapshot } from '../api/useSnapshot';
 import { findSection } from '../nav/registry';
+import { CommandPalette } from './CommandPalette';
 import { ModuleNav } from './ModuleNav';
 import { PendingSection } from './PendingSection';
 import { SectionTabs, panelId, tabId } from './SectionTabs';
@@ -20,6 +21,11 @@ function useNow(intervalMs = 1000): number {
   return now;
 }
 
+function isEditable(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+}
+
 function NotFound() {
   return (
     <div className="notfound">
@@ -36,6 +42,24 @@ export function Shell() {
   const { moduleId = '', sectionId } = useParams();
   const nowMs = useNow();
   const { data, error, lastOkAtMs } = useSnapshot();
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const cmdButtonRef = useRef<HTMLButtonElement>(null);
+  const closeCommand = useCallback(() => {
+    setCmdOpen(false);
+    cmdButtonRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (isEditable(e.target)) return;
+      e.preventDefault();
+      setCmdOpen(true);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
   const found = findSection(moduleId, sectionId);
   const status = deriveStatus(data, nowMs, { connectionError: error != null });
 
@@ -49,6 +73,8 @@ export function Shell() {
         connectionError={error != null}
         lastOkAtMs={lastOkAtMs}
         nowMs={nowMs}
+        onOpenCommand={() => setCmdOpen(true)}
+        commandButtonRef={cmdButtonRef}
       />
       <StatusStrip model={status} observedAtSec={data?.ts} nowMs={nowMs} />
       <div className="shell__body">
@@ -73,7 +99,7 @@ export function Shell() {
           )}
         </main>
       </div>
-      {/* Ponto de montagem da barra de comando ⌘K (Task 6). */}
+      <CommandPalette open={cmdOpen} onClose={closeCommand} />
     </div>
   );
 }
