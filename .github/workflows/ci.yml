@@ -328,9 +328,9 @@ jobs:
         run: npx knip --reporter=compact || true
 
   v3-web:
-    name: "v3-web: typecheck + vitest + build"
+    name: "v3-web: typecheck + vitest + build + e2e"
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     defaults:
       run:
@@ -361,6 +361,43 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # E2E do v3 no mesmo molde do job e2e: deps da raiz (Playwright + axe-core),
+      # venv Python e Chromium sem sudo. O playwright.v3.config.js sobe sozinho um
+      # Flask SEM pollers (scripts/e2e_v3_server.py importa `app` sem __main__,
+      # DB temporário, SECRET_KEY de teste) e intercepta todo /api/* no navegador.
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install E2E dependencies (root npm + Python venv)
+        working-directory: ./
+        run: |
+          npm ci --legacy-peer-deps=false
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Playwright browsers
+        working-directory: ./
+        run: bash scripts/install-playwright-chromium.sh
+
+      - name: v3 E2E (Playwright, chromium + mobile-chrome)
+        working-directory: ./
+        run: npm run test:e2e:v3
+
+      - name: Upload v3 e2e report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-v3
+          path: |
+            e2e-report-v3
+            test-results-v3
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Combined frontend pipeline (Issue #62) — runs EVERYTHING frontend in
   # one command as a blocking PR check: DOM guards + self-test, JS core,

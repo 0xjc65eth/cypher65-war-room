@@ -1,0 +1,50 @@
+{
+  "_comment": "Test data only (Playwright v3). Stale case: ts and worker.lastSubmission are overwritten at request time to now - 900 s by tests/e2e-v3/shell.spec.js.",
+  "ts": 0,
+  "worker": {
+    "workerName": "e2e-test-worker",
+    "hashrate": 1250000000000,
+    "lastSubmission": 0,
+    "stale": false
+  },
+  "pool": {
+    "name": "e2e-test-pool",
+    "stale": false
+  },
+  "all_workers": [
+    {
+      "workerName": "e2e-test-worker",
+      "hashrate": 1250000000000
+    },
+    {
+      "workerName": "e2e-test-worker-2",
+      "hashrate": 980000000000
+    }
+  ],
+  "axe_fleet": [
+    {
+      "id": "e2e-device-1",
+      "name": "E2E Miner 1",
+      "telemetry": {
+        "temperature": 58.4
+      }
+    },
+    {
+      "id": "e2e-device-2",
+      "name": "E2E Miner 2",
+      "telemetry": {
+        "temperature": 61.2
+      }
+    }
+  ],
+  "network": {
+    "height": 900000,
+    "difficulty": 120000000000000,
+    "hashrate": 800000000000000000000,
+    "stale": false
+  },
+  "btc_price": {
+    "usd": 95000,
+    "stale": false
+  }
+}
