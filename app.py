@@ -716,6 +716,17 @@ def add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    # V2 · E2.2 — deny powerful features the dashboard never uses.
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=()",
+    )
+    # HSTS only when the deployment is HTTPS. No ProxyFix is configured, so on
+    # Render request.is_secure is False even though TLS terminates at the edge;
+    # is_cloud_deploy() covers that. The plain-HTTP LAN self-host never gets an
+    # HSTS pin. Conservative: no includeSubDomains, no preload.
+    if request.is_secure or is_cloud_deploy():
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return response
 
 
