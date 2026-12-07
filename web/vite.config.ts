@@ -5,6 +5,8 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: '/v3/',
   plugins: [react()],
+  // PostCSS inline vazio: evita a busca ascendente por postcss.config.js fora do repo (build independente da máquina).
+  css: { postcss: { plugins: [] } },
   build: {
     // CSP /v3 e script-src 'self': sem script inline no build.
     modulePreload: { polyfill: false },
