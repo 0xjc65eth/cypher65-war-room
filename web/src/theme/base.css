@@ -1,0 +1,4 @@
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); }
+body { font-size: 1rem; line-height: 1.5; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

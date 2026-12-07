@@ -1,0 +1,228 @@
+/* Casca v3: linguagem de instrumento. Linhas finas, sem cartões, números
+   monoespaçados, estado escrito. Só tokens de theme/tokens.css. */
+
+.shell { display: flex; flex-direction: column; min-width: 0; }
+
+/* ── Barra superior ─────────────────────────────────────────── */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 8px 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-strong);
+}
+.topbar__brand {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  color: var(--brand);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.topbar__brand-sub { color: var(--text); font-weight: 400; }
+.topbar__crumbs { flex: 1 1 auto; min-width: 0; }
+.topbar__crumbs ol { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; color: var(--text-muted); }
+.topbar__crumbs li + li::before { content: '/'; padding: 0 8px; color: var(--border-strong); }
+.topbar__crumbs li:last-child { color: var(--text); }
+.topbar__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.topbar__cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.topbar__cmd:hover:not(:disabled) { border-color: var(--text-muted); }
+.topbar__cmd:disabled { cursor: default; color: var(--text-muted); }
+.topbar__cmd kbd { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); }
+
+.conn { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 0.8125rem; }
+.conn__state { font-family: var(--font-mono); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.conn__meta { font-family: var(--font-mono); color: var(--text-muted); }
+.conn--live .conn__state { color: var(--green); }
+.conn--stale .conn__state { color: var(--amber); }
+.conn--unknown .conn__state { color: var(--text-muted); }
+.conn--down .conn__state { color: var(--red); }
+
+@media (min-width: 768px) {
+  .topbar { position: sticky; top: 0; z-index: 10; }
+}
+
+/* ── Faixa de status ────────────────────────────────────────── */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+}
+/* Linhas finas entre células; a margem negativa esconde as bordas externas. */
+.strip > * { min-width: 0; border-left: 1px solid var(--border); border-top: 1px solid var(--border); margin: -1px 0 0 -1px; }
+.strip__verdict { padding: 8px 14px; }
+.strip__label,
+.strip .reading__label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.strip__verdict-text { font-size: 1.125rem; font-weight: 600; margin-top: 4px; }
+.strip__verdict--ok .strip__verdict-text { color: var(--green); }
+.strip__verdict--warn .strip__verdict-text { color: var(--amber); }
+.strip__verdict--neutral .strip__verdict-text { color: var(--text); }
+.strip__verdict--down .strip__verdict-text { color: var(--red); }
+/* Reading dentro da faixa: sem caixa, só a linha fina da célula. */
+.strip .reading { background: transparent; border: 0; border-left: 1px solid var(--border); border-top: 1px solid var(--border); padding: 8px 14px; }
+.strip .reading__value { font-size: 1.25rem; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip .reading__meta { font-family: var(--font-mono); font-size: 0.75rem; flex-wrap: wrap; gap: 0 8px; }
+
+/* ── Corpo: navegação + conteúdo ───────────────────────────── */
+.shell__body { display: block; min-width: 0; }
+@media (min-width: 900px) {
+  .shell__body { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; }
+}
+
+.modnav { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+@media (min-width: 900px) {
+  .modnav { border-bottom: 0; border-right: 1px solid var(--border); padding: 16px; }
+}
+.modnav__group + .modnav__group { margin-top: 14px; }
+.modnav__title {
+  margin: 0 0 4px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.modnav ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 16px; }
+@media (min-width: 900px) {
+  .modnav ul { display: block; }
+}
+.modnav__link {
+  display: block;
+  padding: 4px 0;
+  font-size: 0.875rem;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.modnav__link:hover { color: var(--brand); }
+.modnav__link[aria-current='page'] { color: var(--brand); font-weight: 600; }
+@media (min-width: 900px) {
+  .modnav__link { padding: 4px 0 4px 10px; margin-left: -10px; border-bottom: 0; border-left: 1px solid transparent; }
+  .modnav__link[aria-current='page'] { border-left-color: var(--brand); }
+}
+@media (max-width: 899px) {
+  .modnav__link[aria-current='page'] { border-bottom-color: var(--brand); }
+}
+
+.main { min-width: 0; padding: 16px; }
+.main__title { margin: 0 0 12px; font-size: 1.25rem; font-weight: 600; letter-spacing: 0.01em; }
+
+/* ── Abas de seção ──────────────────────────────────────────── */
+.tabs {
+  display: flex;
+  gap: 0 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+.tabs__tab {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+}
+.tabs__tab:hover { color: var(--text); }
+.tabs__tab[aria-selected='true'] { color: var(--text); border-bottom-color: var(--brand); }
+.tabs__tab:focus-visible { outline-offset: -2px; }
+
+.main__panel { padding: 16px 0; }
+.main__panel:focus-visible { outline-offset: 4px; }
+
+/* ── Seção pendente / não encontrada ───────────────────────── */
+.pending, .notfound { max-width: 64ch; }
+.pending__title { margin: 0 0 12px; font-size: 1rem; font-weight: 600; }
+.pending__facts { margin: 0 0 12px; border-top: 1px solid var(--border); }
+.pending__facts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.pending__facts dt { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); align-self: center; }
+.pending__facts dd { margin: 0; font-size: 0.875rem; }
+.pending__path { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.pending__note { margin: 0 0 12px; font-size: 0.875rem; color: var(--text-muted); }
+.pending__link {
+  display: inline-block;
+  padding: 6px 12px;
+  font-size: 0.875rem;
+  color: var(--brand);
+  text-decoration: none;
+  border: 1px solid var(--brand);
+  border-radius: 2px;
+}
+.pending__link:hover { color: var(--bg); background: var(--brand); }
+
+/* Barra de comando ⌘K */
+.cmd__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 12px 12px;
+  background: rgb(0 0 0 / 0.7);
+}
+.cmd {
+  width: 100%;
+  max-width: 560px;
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+}
+.cmd__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 0;
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0;
+}
+.cmd__input:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.cmd__list { margin: 0; padding: 0; list-style: none; overflow-y: auto; }
+.cmd__opt {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.cmd__opt--active { background: var(--surface-2); outline: 1px solid var(--text-muted); outline-offset: -1px; }
+.cmd__empty, .cmd__hint { margin: 0; padding: 10px 12px; font-size: 0.8125rem; color: var(--text-muted); }
+.cmd__hint { border-top: 1px solid var(--border); font-family: var(--font-mono); }

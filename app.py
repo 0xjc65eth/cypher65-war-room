@@ -321,6 +321,11 @@ app.register_blueprint(admin_bp)
 # `/api/stream` (EventSource) — fan-out in-process, ver services/sse.py.
 app.register_blueprint(sse_bp)
 
+# ── Register v3 SPA blueprint (React build served from web/dist) ───────
+from routes.v3_routes import v3_bp
+
+app.register_blueprint(v3_bp)
+
 # ━━ Simple in-memory rate limiter ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # Keyed by TENANT (JWT sub) when authenticated, by IP for anonymous traffic.
 # Behind the Render proxy every user shares the same remote_addr, so an
@@ -706,24 +711,27 @@ def add_security_headers(response):
     so this adds no new execution/exfiltration channel), object-src 'none'
     (no plugin/embed attacks) and frame-ancestors 'self' (no clickjacking).
     Chart.js is loaded from the jsDelivr CDN and fonts from Google Fonts, so
-    those origins are explicitly allowed.
+    those origins are explicitly allowed. With SENTRY_DSN set, the Sentry
+    browser SDK origin and the DSN's ingest host are added (V2 · E1.1) —
+    see services/security_headers.py.
     """
-    csp = (
-        "default-src 'self'; "
-        "    script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data:; "
-        "connect-src 'self' https://cdn.jsdelivr.net; "
-        "object-src 'none'; "
-        "base-uri 'self'; "
-        "frame-ancestors 'self'; "
-        "form-action 'self'"
-    )
-    response.headers.setdefault("Content-Security-Policy", csp)
+    from services.security_headers import build_csp
+
+    response.headers.setdefault("Content-Security-Policy", build_csp(_SENTRY_DSN))
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    # V2 · E2.2 — deny powerful features the dashboard never uses.
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=()",
+    )
+    # HSTS only when the deployment is HTTPS. No ProxyFix is configured, so on
+    # Render request.is_secure is False even though TLS terminates at the edge;
+    # is_cloud_deploy() covers that. The plain-HTTP LAN self-host never gets an
+    # HSTS pin. Conservative: no includeSubDomains, no preload.
+    if request.is_secure or is_cloud_deploy():
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return response
 
 
@@ -740,6 +748,9 @@ def add_cache_headers(response):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+    elif path.startswith("/v3/assets/") and response.status_code in (200, 304):
+        # Hashed Vite assets: v3 blueprint sets its own immutable Cache-Control.
+        pass
     elif path.startswith("/static/"):
         # Static assets: short cache (5 min) so updates propagate
         response.headers["Cache-Control"] = "public, max-age=300"
@@ -800,6 +811,7 @@ from services.sentry_telemetry import (
 
 _SENTRY_CFG = _get_sentry_config()
 _SENTRY_DSN = _SENTRY_CFG["dsn"]
+app.config["V3_SENTRY_DSN"] = _SENTRY_DSN
 _SENTRY_TRACES_SAMPLE_RATE = _SENTRY_CFG["traces_sample_rate"]
 _SENTRY_ENVIRONMENT = _SENTRY_CFG["environment"]
 _init_sentry()  # logs "[monitor] Sentry enabled/skipped"; no-op without DSN
@@ -1863,7 +1875,10 @@ _command_history: Dict[tuple, List[Dict[str, Any]]] = {}
 # ── Session Manager (multi-user support) ──────────────────────────────────────
 _session_manager = SessionManager()
 # /api/admin/sessions lê o store de sessões do boot via blueprint.
-_init_admin_routes(_session_manager)
+_init_admin_routes(
+    _session_manager,
+    health_provider=lambda: (latest_snapshot.get("ts"), 3 * POLL_INTERVAL),
+)
 _session_workers: dict[str, UserPollingWorker] = {}  # session_id → worker
 
 # ── Module-level SafetyEngine ────────────────────────────────────────────────
@@ -6087,12 +6102,28 @@ def healthz():
     from config import is_cloud_deploy
     from services.boot_policy import persistence_flags
 
+    # Freshness verdict (V2 · E1.2). Always HTTP 200 / ok=True so an upstream
+    # provider outage never makes the platform health check restart-loop the
+    # process; staleness is reported, not enforced. Before the first poll the
+    # age is unknown (null), never an invented number.
+    now = int(time.time())
+    last_ts = latest_snapshot.get("ts")
+    stale_after_s = 3 * POLL_INTERVAL
+    if last_ts:
+        age_s = now - int(last_ts)
+        stale = age_s > stale_after_s
+        status = "stale" if stale else "ok"
+    else:
+        age_s, stale, status = None, False, "no_data"
     return jsonify(
         {
             "ok": True,
-            "last_poll_ts": latest_snapshot.get("ts"),
-            "now": int(time.time()),
-            "age_s": int(time.time()) - (latest_snapshot.get("ts") or 0),
+            "status": status,
+            "stale": stale,
+            "stale_after_s": stale_after_s,
+            "last_poll_ts": last_ts,
+            "now": now,
+            "age_s": age_s,
             "cloud": is_cloud_deploy(),
             "persistence": persistence_flags(),
             "rate_limit_scope": "process",

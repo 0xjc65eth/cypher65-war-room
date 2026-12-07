@@ -1,0 +1,10 @@
+.reading { background: var(--surface); border: 1px solid var(--border); padding: 12px 14px; }
+.reading__label { color: var(--text-muted); font-size: 0.8125rem; }
+.reading__value { font-family: var(--font-mono); font-size: 1.75rem; font-weight: 600; color: var(--text); margin: 4px 0; }
+.reading__unit { font-size: 0.875rem; font-weight: 400; color: var(--text-muted); }
+.reading__meta { display: flex; gap: 8px; font-size: 0.8125rem; color: var(--text-muted); }
+.reading__state { font-weight: 700; }
+.reading--live .reading__state { color: var(--green); }
+.reading--stale .reading__state { color: var(--amber); }
+.reading--unknown .reading__state { color: var(--text-muted); }
+.reading--none .reading__state { color: var(--text-muted); }

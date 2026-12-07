@@ -6,6 +6,16 @@ e versionamento semântico ([SemVer](https://semver.org/lang/pt-BR/)).
 
 ## [Unreleased]
 
+### V2 cycle (`claude/v2-upgrade`, 2026-12-07)
+- **Fixed, frontend Sentry was blocked by our own CSP.** With `SENTRY_DSN` set, `script-src` now allows `https://browser.sentry-cdn.com` and `connect-src` allows the DSN's ingest host, derived and validated with `urlparse`. A malformed DSN adds nothing, and without a DSN the policy is byte-identical (`services/security_headers.py`).
+- **`/healthz` freshness verdict:** new `status` (`ok`/`stale`/`no_data`), `stale` and `stale_after_s` (3 × `POLL_INTERVAL`). It stays HTTP 200 so upstream outages can't restart-loop the app. `age_s` is now `null` before the first poll, where it used to be an invented ~1.7e9-second age.
+- **`GET /api/admin/metrics`:** admin-gated Prometheus text (format 0.0.4), stdlib only. Unknown values are omitted, never exported as 0.
+- **Headers:** HSTS (`max-age=31536000`, no includeSubDomains/preload) only on HTTPS or cloud deploys, never on the plain-HTTP LAN self-host. Adds a restrictive `Permissions-Policy`.
+- **SRI:** Chart.js loads the published `dist/chart.umd.js` with a sha384 `integrity` computed from the npm tarball (identical bytes on jsDelivr) plus `crossorigin="anonymous"`.
+- **Template hygiene:** the dead `settings_json|safe` sink inside an inline `<script>` is replaced by its literal render, `{}`. A test forbids `|safe` in inline scripts.
+- **Tooling:** `scripts/perf_baseline.py`, a reproducible in-process latency and asset-size baseline with an isolated DB.
+- **RED, not merged:** `claude/red-csp-nonce` adds a per-request CSP nonce. See `docs/RED_CSP_NONCE.md`.
+
 - **UI boot (#756):** remove malformed merge residues that stopped all dashboard initialization, preserving signed Celsius bounds and dialog focus restoration.
 
 - Rebuild Operation as a richer premium dashboard: observed-worker comparison, authenticated per-device hashrate/temperature/power history, explicit gaps and last-valid measurement age, current power coverage, activity and Bitcoin context. Preserve entity investigation, source failures, session isolation and all modules; add native keyboard metric navigation and a complete text alternative for charts (#746).
