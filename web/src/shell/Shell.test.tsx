@@ -93,6 +93,17 @@ describe('Shell', () => {
     expect(within(strip).getByText('TH/s')).toBeInTheDocument();
   });
 
+  it('verdict says "Sem conexão" after success then error with a fresh ts, last values kept', () => {
+    mockSnapshot({ data: snap({ ts: nowSec() - 5 }), error: new ApiError(500), lastOkAtMs: Date.now() - 5_000 });
+    renderAt('/v3/painel');
+    const strip = screen.getByRole('region', { name: 'Estado da operação' });
+    expect(within(strip).getByText('Sem conexão')).toBeInTheDocument();
+    expect(within(strip).queryByText('Minerando')).toBeNull();
+    expect(within(strip).getByText('1.20')).toBeInTheDocument();
+    expect(within(strip).getByText('TH/s')).toBeInTheDocument();
+    expect(within(strip).getByText('há 30 s')).toBeInTheDocument();
+  });
+
   it('fills the status strip from the snapshot', () => {
     renderAt('/v3/painel');
     const strip = screen.getByRole('region', { name: 'Estado da operação' });

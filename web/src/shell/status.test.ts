@@ -43,6 +43,17 @@ describe('deriveStatus verdict', () => {
     expect(v(base({ worker: { hashrate: 1e12, stale: true } }))).toBe('Dados desatualizados');
     expect(v(base({ worker: { hashrate: 1e12, _stale: true } }))).toBe('Dados desatualizados');
   });
+  it('uses the legacy 150 s threshold', () => {
+    expect(v(base({ ts: NOW_S - 120 }))).toBe('Minerando');
+    expect(v(base({ ts: NOW_S - 151 }))).toBe('Dados desatualizados');
+  });
+  it('says "Sem conexão" on a connection error even with a fresh snapshot, keeping readings', () => {
+    const m = deriveStatus(base(), NOW_MS, { connectionError: true });
+    expect(m.verdict).toBe('Sem conexão');
+    expect(m.hashrate).toEqual({ value: '1.00', unit: 'TH/s' });
+    expect(m.lastShareAgeSec).toBe(10);
+    expect(deriveStatus(undefined, NOW_MS, { connectionError: true }).verdict).toBe('Sem conexão');
+  });
   it('reports a missing worker', () => {
     expect(v(base({ worker: undefined }))).toBe('Sem worker na pool');
     expect(v(base({ worker: null }))).toBe('Sem worker na pool');

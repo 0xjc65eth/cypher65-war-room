@@ -8,7 +8,8 @@ export interface StatusStripProps {
   nowMs: number;
 }
 
-const VERDICT_TONE: Record<Verdict, 'ok' | 'warn' | 'neutral'> = {
+const VERDICT_TONE: Record<Verdict, 'ok' | 'warn' | 'down' | 'neutral'> = {
+  'Sem conexão': 'down',
   'Aguardando dados': 'neutral',
   'Dados desatualizados': 'warn',
   'Sem worker na pool': 'warn',

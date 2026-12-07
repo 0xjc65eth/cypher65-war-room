@@ -37,7 +37,7 @@ export function Shell() {
   const nowMs = useNow();
   const { data, error, lastOkAtMs } = useSnapshot();
   const found = findSection(moduleId, sectionId);
-  const status = deriveStatus(data, nowMs);
+  const status = deriveStatus(data, nowMs, { connectionError: error != null });
 
   return (
     <div className="shell">

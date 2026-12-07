@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAge, freshness } from './freshness';
+import { STALE_AFTER_SEC, formatAge, freshness } from './freshness';
 
 const now = 1_800_000_000_000;
 
@@ -19,8 +19,10 @@ describe('freshness', () => {
     expect(freshness(1_800_000_000 + 30, now)).toEqual({ state: 'live', ageSec: 0 });
   });
   it('respeita o limite staleAfterSec', () => {
-    expect(freshness(1_800_000_000 - 45, now).state).toBe('live');
-    expect(freshness(1_800_000_000 - 46, now).state).toBe('stale');
+    expect(STALE_AFTER_SEC).toBe(150);
+    expect(freshness(1_800_000_000 - 120, now).state).toBe('live');
+    expect(freshness(1_800_000_000 - 150, now).state).toBe('live');
+    expect(freshness(1_800_000_000 - 151, now).state).toBe('stale');
     expect(freshness(1_800_000_000 - 10, now, 5).state).toBe('stale');
   });
 });

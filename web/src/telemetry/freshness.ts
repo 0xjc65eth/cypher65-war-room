@@ -5,11 +5,18 @@ export interface Freshness {
   ageSec: number | null;
 }
 
+/**
+ * Limite de "desatualizado" em segundos. Igual ao painel legado
+ * (static/src/39b-dashboard.js:229, `snapshotAge > 150`): o v3 não pode marcar
+ * desatualizado onde o painel atual não marca.
+ */
+export const STALE_AFTER_SEC = 150;
+
 /** Idade de uma leitura. Sem timestamp válido (null/undefined/0/NaN) o estado é 'unknown'. */
 export function freshness(
   observedAtSec: number | null | undefined,
   nowMs: number,
-  staleAfterSec = 45,
+  staleAfterSec = STALE_AFTER_SEC,
 ): Freshness {
   if (observedAtSec == null || !Number.isFinite(observedAtSec) || observedAtSec <= 0) {
     return { state: 'unknown', ageSec: null };

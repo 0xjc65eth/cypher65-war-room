@@ -4,10 +4,11 @@
 // Nada aqui inventa valor: ausente -> null, e o veredito nunca afirma saúde
 // que o snapshot não mostra.
 import type { Snapshot } from '../api/types';
-import { freshness } from '../telemetry/freshness';
+import { STALE_AFTER_SEC, freshness } from '../telemetry/freshness';
 import { formatHashrate, toFiniteNumber, toUnixSeconds } from '../ui/format';
 
 export type Verdict =
+  | 'Sem conexão'
   | 'Aguardando dados'
   | 'Dados desatualizados'
   | 'Sem worker na pool'
@@ -39,16 +40,22 @@ export function maxFleetTemperature(fleet: unknown): number | null {
   return max;
 }
 
-export function deriveStatus(snap: Snapshot | undefined, nowMs: number): StatusModel {
-  if (!snap) return { verdict: 'Aguardando dados', hashrate: null, workers: null, maxTempC: null, lastShareAgeSec: null };
+export interface DeriveOptions {
+  /** Último poll falhou: o veredito não pode afirmar estado atual, mas as leituras ficam. */
+  connectionError?: boolean;
+}
+
+export function deriveStatus(snap: Snapshot | undefined, nowMs: number, opts: DeriveOptions = {}): StatusModel {
+  if (!snap) return { verdict: opts.connectionError ? 'Sem conexão' : 'Aguardando dados', hashrate: null, workers: null, maxTempC: null, lastShareAgeSec: null };
 
   const worker = isObject(snap.worker) ? snap.worker : null;
   const hs = worker ? toFiniteNumber(worker.hashrate, 0) : null;
   const lastShareSec = worker ? toUnixSeconds(worker.lastSubmission) : null;
 
-  const fresh = freshness(snap.ts, nowMs);
+  const fresh = freshness(snap.ts, nowMs, STALE_AFTER_SEC);
   let verdict: Verdict;
-  if (fresh.state === 'unknown') verdict = 'Aguardando dados';
+  if (opts.connectionError) verdict = 'Sem conexão';
+  else if (fresh.state === 'unknown') verdict = 'Aguardando dados';
   else if (fresh.state === 'stale' || worker?.stale === true || worker?._stale === true) verdict = 'Dados desatualizados';
   else if (!worker) verdict = 'Sem worker na pool';
   else if (hs === null) verdict = 'Hashrate não informado';

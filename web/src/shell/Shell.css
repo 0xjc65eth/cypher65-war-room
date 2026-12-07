@@ -81,6 +81,7 @@
 .strip__verdict--ok .strip__verdict-text { color: var(--green); }
 .strip__verdict--warn .strip__verdict-text { color: var(--amber); }
 .strip__verdict--neutral .strip__verdict-text { color: var(--text); }
+.strip__verdict--down .strip__verdict-text { color: var(--red); }
 /* Reading dentro da faixa: sem caixa, só a linha fina da célula. */
 .strip .reading { background: transparent; border: 0; border-left: 1px solid var(--border); border-top: 1px solid var(--border); padding: 8px 14px; }
 .strip .reading__value { font-size: 1.25rem; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
