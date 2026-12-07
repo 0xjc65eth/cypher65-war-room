@@ -6079,12 +6079,28 @@ def healthz():
     from config import is_cloud_deploy
     from services.boot_policy import persistence_flags
 
+    # Freshness verdict (V2 · E1.2). Always HTTP 200 / ok=True so an upstream
+    # provider outage never makes the platform health check restart-loop the
+    # process; staleness is reported, not enforced. Before the first poll the
+    # age is unknown (null), never an invented number.
+    now = int(time.time())
+    last_ts = latest_snapshot.get("ts")
+    stale_after_s = 3 * POLL_INTERVAL
+    if last_ts:
+        age_s = now - int(last_ts)
+        stale = age_s > stale_after_s
+        status = "stale" if stale else "ok"
+    else:
+        age_s, stale, status = None, False, "no_data"
     return jsonify(
         {
             "ok": True,
-            "last_poll_ts": latest_snapshot.get("ts"),
-            "now": int(time.time()),
-            "age_s": int(time.time()) - (latest_snapshot.get("ts") or 0),
+            "status": status,
+            "stale": stale,
+            "stale_after_s": stale_after_s,
+            "last_poll_ts": last_ts,
+            "now": now,
+            "age_s": age_s,
             "cloud": is_cloud_deploy(),
             "persistence": persistence_flags(),
             "rate_limit_scope": "process",
