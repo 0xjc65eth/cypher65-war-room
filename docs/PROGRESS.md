@@ -54,6 +54,18 @@ Why E2E doesn't use `run-e2e.sh`: it starts `python app.py`, which runs the real
 ### Task log (V2)
 | ID | Task | Class | Status | Commit | Notes |
 |----|------|-------|--------|--------|-------|
+| E3.1 | In-process perf baseline script | 🟢 | DONE | `eac6a4e` | DB isolated via `DB_PATH`. `/api/snapshot` doesn't exist (`bench_api.py` targets it, see E3.4) |
+| E1.1 | Sentry CSP fix | 🟡 | DONE | `75df118` | `services/security_headers.py`. Without a DSN the policy is byte-identical. A malformed DSN adds nothing. 10 tests |
+| E2.1 | Remove dead `settings_json\|safe` sink | 🟢 | DONE | `7f1fe5f` | Replaced with a literal `{}` (identical render). Test forbids `\|safe` in inline scripts. E2E unchanged (56/2) |
+| E1.2 | `/healthz` freshness verdict | 🟢 | DONE | `2d966bd` | `status`/`stale`/`stale_after_s=3×POLL_INTERVAL`. Still 200. `age_s` is null before the first poll |
+| E2.2 | HSTS + Permissions-Policy | 🟡 | DONE | `de0f47f` | HSTS only if `request.is_secure or is_cloud_deploy()`. No includeSubDomains/preload |
+| E1.3 | `/api/admin/metrics` (Prometheus text) | 🟡 | DONE | `d99f256` | Stdlib only. Admin gate tested for proxied, non-loopback and wrong-key requests. Unknown values omitted |
+| E2.3 | SRI on CDN scripts | 🟡 | PARTIAL | `c2eccf9` | Chart.js: sha384 from the npm tarball, matching jsDelivr. URL moved to the published `chart.umd.js`, because jsDelivr warns against SRI on its generated `.min`. Chromium: `window.Chart` loads, 0 console errors. **Sentry deferred**: its bundle isn't in the npm tarball, so there's no independent second source |
+
+#### Checkpoint after 7 tasks
+- pytest **5294 passed, 2 skipped**, coverage **86.53%** (baseline 5259 / 86.49%)
+- JS 1834 ✓ · flake8 0 · E2E dashboard 56 passed / 2 failed (same pre-existing offline-mode failures as the baseline)
+- Pending: E2.4 RED CSP nonce branch, Phase 4 validation, V2_REPORT
 
 ---
 

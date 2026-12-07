@@ -18,9 +18,9 @@
 
 | ID | Task | Class | Model | Pri | Acceptance criteria | Status |
 |----|------|-------|-------|-----|---------------------|--------|
-| E1.1 | Fix CSP so frontend Sentry works when `SENTRY_DSN` is set | 🟡 | opus | P1 | With DSN: `script-src` contains `https://browser.sentry-cdn.com` and `connect-src` contains the DSN's own `scheme://host`, derived with `urlparse`. Without DSN: CSP is byte-identical to before. Malformed DSN: no extra origin. Tests added | todo |
-| E1.2 | `/healthz` states staleness | 🟢 | sonnet | P1 | Still HTTP 200 (no Render restart loop). New fields: `stale` (bool), `stale_after_s` (from `POLL_INTERVAL`), `status` ∈ {`ok`,`stale`,`no_data`}. Before the first poll: `no_data`, never a fake age | todo |
-| E1.3 | Prometheus/OpenMetrics text endpoint | 🟡 | opus | P1 | `GET /api/admin/metrics` behind the existing admin gate, stdlib only (no new dependency), `text/plain; version=0.0.4`. Exposes snapshot age, stale flag and error/degradation counts. Absent data is **omitted**, never zero-filled. Tests check the gate and the format | todo |
+| E1.1 | Fix CSP so frontend Sentry works when `SENTRY_DSN` is set | 🟡 | opus | P1 | With DSN: `script-src` contains `https://browser.sentry-cdn.com` and `connect-src` contains the DSN's own `scheme://host`, derived with `urlparse`. Without DSN: CSP is byte-identical to before. Malformed DSN: no extra origin. Tests added | ✅ `75df118` |
+| E1.2 | `/healthz` states staleness | 🟢 | sonnet | P1 | Still HTTP 200 (no Render restart loop). New fields: `stale` (bool), `stale_after_s` (from `POLL_INTERVAL`), `status` ∈ {`ok`,`stale`,`no_data`}. Before the first poll: `no_data`, never a fake age | ✅ `2d966bd` |
+| E1.3 | Prometheus/OpenMetrics text endpoint | 🟡 | opus | P1 | `GET /api/admin/metrics` behind the existing admin gate, stdlib only (no new dependency), `text/plain; version=0.0.4`. Exposes snapshot age, stale flag and error/degradation counts. Absent data is **omitted**, never zero-filled. Tests check the gate and the format | ✅ `d99f256` |
 | E1.4 | ntfy notification channel (opt-in) | 🟡 | sonnet | P3 | Env-gated, off by default, egress allowlisted, tests with a mock HTTP server | backlog |
 | E1.6 | Alert when telemetry goes stale (uses the E1.2 verdict) through the existing alert engine | 🟡 | sonnet | P2 | Raised once per stale episode and cleared on recovery. Never fires before the first poll (`no_data`). Tests | backlog |
 | E1.5 | Distributed rate limit (Redis) | 🔴 | opus | — | **Deferred.** Trigger: >1 HTTP worker in any deploy. See VISION §6 | deferred |
@@ -29,9 +29,9 @@
 
 | ID | Task | Class | Model | Pri | Acceptance criteria | Status |
 |----|------|-------|-------|-----|---------------------|--------|
-| E2.1 | Remove the dead `settings_json\|safe` sink in `dashboard.html` | 🟢 | haiku | P1 | No `\|safe` inside `<script>` in templates. Test asserts it. JS still reads `SETTINGS_CACHE` from its own module | todo |
-| E2.2 | HSTS on HTTPS responses + `Permissions-Policy` | 🟡 | sonnet | P1 | `Strict-Transport-Security` only when the request is HTTPS (`request.is_secure` or a trusted proxy), so the plain-HTTP LAN self-host is unaffected. `Permissions-Policy` denies camera, mic and geolocation. Tests | todo |
-| E2.3 | SRI on pinned CDN scripts | 🟡 | sonnet | P2 | `integrity=` computed from the **real** file bytes, never invented, with a test that recomputes it. If the bytes can't be obtained, defer and record why | see PROGRESS |
+| E2.1 | Remove the dead `settings_json\|safe` sink in `dashboard.html` | 🟢 | haiku | P1 | No `\|safe` inside `<script>` in templates. Test asserts it. JS still reads `SETTINGS_CACHE` from its own module | ✅ `7f1fe5f` |
+| E2.2 | HSTS on HTTPS responses + `Permissions-Policy` | 🟡 | sonnet | P1 | `Strict-Transport-Security` only when the request is HTTPS (`request.is_secure` or a trusted proxy), so the plain-HTTP LAN self-host is unaffected. `Permissions-Policy` denies camera, mic and geolocation. Tests | ✅ `de0f47f` |
+| E2.3 | SRI on pinned CDN scripts | 🟡 | sonnet | P2 | `integrity=` computed from the **real** file bytes, never invented, with a test that recomputes it. If the bytes can't be obtained, defer and record why | ✅ Chart.js `c2eccf9`; Sentry deferred (no 2nd source) |
 | E2.4 | CSP nonce for inline scripts, dropping `script-src 'unsafe-inline'` | 🔴 | opus | P1 | Branch `claude/red-csp-nonce`. Per-request nonce. Boot globals moved to `<script type="application/json">`. 11 template + 2 JS-built `onclick` converted to listeners. `style-src 'unsafe-inline'` kept. Full suite + E2E dashboard green. Rollback = drop the branch | see branch |
 | E2.6 | Access audit | 🟢 | sonnet | P2 | **Already exists for auth**: login, failed login and logout write `audit_logs` (`routes/auth_routes.py`). Gap to check: are `/api/admin/*` reads audit-logged? Add a test plus logging if not | backlog |
 | E2.5 | Raise the CI coverage floor to 86% | 🟡 | haiku | P2 | `ci.yml` `--cov-fail-under=86` | backlog (CI change needs human review) |
@@ -40,7 +40,7 @@
 
 | ID | Task | Class | Model | Pri | Acceptance criteria | Status |
 |----|------|-------|-------|-----|---------------------|--------|
-| E3.1 | Reproducible in-process perf baseline | 🟢 | haiku | P1 | `scripts/perf_baseline.py` prints p50/p95 per hot route plus asset raw/gzip bytes, and is recorded before and after in V2_REPORT | todo |
+| E3.1 | Reproducible in-process perf baseline | 🟢 | haiku | P1 | `scripts/perf_baseline.py` prints p50/p95 per hot route plus asset raw/gzip bytes, and is recorded before and after in V2_REPORT | ✅ `eac6a4e` |
 | E3.3 | Shrink the dashboard HTML (259 KB uncompressed at baseline) and `app.js` (864 KB raw / 236 KB gzip), e.g. by lazy-loading rarely used panels | 🟡 | opus | P3 | Measured drop in `scripts/perf_baseline.py`. E2E green | backlog |
 | E3.4 | Fix `scripts/bench_api.py`, which benchmarks `/api/snapshot`, a route that doesn't exist | 🟢 | haiku | P2 | Uses only existing routes | backlog |
 | E3.2 | Budget check for `app.js` size in CI | 🟢 | haiku | P3 | Fails when gzip grows more than 5% against a committed budget | backlog |
