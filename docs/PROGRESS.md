@@ -13,7 +13,7 @@
 ### Tools installed this cycle
 | Tool | Maintainer | Command | Why |
 |------|-----------|---------|-----|
-| (none yet) | | | |
+| none | — | — | `pip-audit` 2.10.1 was already installed (same version CI pins) |
 
 ### Advisor consultations
 | # | Topic | Conclusion |
@@ -23,6 +23,8 @@
 | A2 | Roadmap review (Phase 2) | Approved with gates. (1) Isolate the perf script DB via `DB_PATH`. (2) E2.1: replace with literal `{}` and don't delete. (3) HSTS: no ProxyFix in the app, so use `is_cloud_deploy() or request.is_secure`, no preload; grep for camera/geo use first. (4) `/healthz` `age_s` is ~1.7e9 s before the first poll, an invented number, so make it null. (5) Metrics: test that non-loopback access without a key is rejected, and drop the request-counts claim. (6) SRI needs `crossorigin`, and the hash must come from real bytes. (7) Nonce: check ETag/304 and the SW cache, and use Playwright CSP-violation assertions. (8) Run E2E without the real poller. (9) Add rows for access audit, stale alerts and dashboard perf. |
 
 | A3 | CSP nonce RED branch (security) | Go: GET / is `no-store` with no ETag, and the SW skips documents, so there's no stale-nonce risk. Mint the nonce lazily in a context processor and only read it in `after_request`. Script-src only. Keep `'unsafe-inline'` as the CSP1 fallback, worded as "neutralized", not "removed". No strict-dynamic. Use the nonce on the 2 existing inline scripts, superseding the A1 JSON-block idea. Commit order: handlers → nonce → Playwright spec that clicks every converted control and asserts 0 `securitypolicyviolation`. Bump the app.js cache key |
+
+| A4 | Final review (Phase 4) | (1) Verify the Sentry fix in a real browser: done. Before: SDK blocked by `script-src-elem`. v2 and RED: SDK loads, 4 events reach the intercepted ingest, 0 violations. (2) Check the SW against the RED cache-key argument: network-first, so the bump suffices. (3) RED E2E scope: grep found `addScriptTag` in `accessibility.spec.js` on `/`, which the nonce blocked; fixed on RED (`11aa3bf`) via `page.evaluate`. Full 53-spec E2E on RED is still recommended before merge. (4) Perf: don't claim "noise" without measuring; ran 3× each. (5) Add operator docs for health/metrics. |
 
 ### Baselines (measured 2026-12-07, before any V2 code change)
 | Suite | Result |
@@ -72,7 +74,7 @@ Why E2E doesn't use `run-e2e.sh`: it starts `python app.py`, which runs the real
 - Pending at that point: E2.4 RED CSP nonce branch, Phase 4 validation, V2_REPORT
 
 ### Phase 4 — validation
-- **Perf after** (`scripts/perf_baseline.py --n 300`): `/` p50 0.639 ms / p95 0.931 ms, 259,252 B (+187 B, from the Permissions-Policy header and template changes). `/api/healthz` p50 0.326 / p95 0.361 ms, 233 B (+46 B of new fields). `/api/v1/status` p50 0.322 / p95 0.351 ms. Assets unchanged on v2-upgrade (`app.js` 235,893 B gzip). The deltas are sub-millisecond and within run-to-run noise on this machine.
+- **Perf after** (`scripts/perf_baseline.py --n 300`): `/` p50 0.639 ms / p95 0.931 ms, 259,252 B (+187 B, from the Permissions-Policy header and template changes). `/api/healthz` p50 0.326 / p95 0.361 ms, 233 B (+46 B of new fields). `/api/v1/status` p50 0.322 / p95 0.351 ms. Assets unchanged on v2-upgrade (`app.js` 235,893 B gzip). Single runs; then **3 runs each** (A4): HEAD `/` p50 0.641–1.205 ms, p95 1.022–2.372 ms; `7638cbe` `/` p50 0.729–1.359 ms, p95 1.093–3.810 ms. HEAD `/api/healthz` p50 0.332–0.766 ms; `7638cbe` 0.439–0.630 ms. The ranges overlap and the machine was under variable load. **No measurable difference; not tested for statistical significance.**
 - **Secret scan** (`7638cbe..claude/v2-upgrade` and `claude/v2-upgrade..claude/red-csp-nonce`, regex for keys/tokens/PEM/BTC/ETH addresses): **clean**. The only key-like strings are obvious test fixtures (`operator-key-for-tests-…`).
 - **Dependencies**: V2 changes no dependency file.
   - `pip-audit -r requirements.txt` (isolated venv): **No known vulnerabilities found**.
