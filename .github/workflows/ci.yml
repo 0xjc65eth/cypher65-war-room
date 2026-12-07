@@ -350,6 +350,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Dependency audit (high/critical)
+        run: npm audit --audit-level=high
+
       - name: Typecheck (tsc --noEmit)
         run: npm run typecheck
 
