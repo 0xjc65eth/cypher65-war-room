@@ -706,21 +706,13 @@ def add_security_headers(response):
     so this adds no new execution/exfiltration channel), object-src 'none'
     (no plugin/embed attacks) and frame-ancestors 'self' (no clickjacking).
     Chart.js is loaded from the jsDelivr CDN and fonts from Google Fonts, so
-    those origins are explicitly allowed.
+    those origins are explicitly allowed. With SENTRY_DSN set, the Sentry
+    browser SDK origin and the DSN's ingest host are added (V2 · E1.1) —
+    see services/security_headers.py.
     """
-    csp = (
-        "default-src 'self'; "
-        "    script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data:; "
-        "connect-src 'self' https://cdn.jsdelivr.net; "
-        "object-src 'none'; "
-        "base-uri 'self'; "
-        "frame-ancestors 'self'; "
-        "form-action 'self'"
-    )
-    response.headers.setdefault("Content-Security-Policy", csp)
+    from services.security_headers import build_csp
+
+    response.headers.setdefault("Content-Security-Policy", build_csp(_SENTRY_DSN))
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
