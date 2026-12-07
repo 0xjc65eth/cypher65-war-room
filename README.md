@@ -9,7 +9,7 @@ solo/pool/rental/lease economic scenarios, hashrate market intelligence, alerts 
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](requirements.txt)
-[![Tests](https://img.shields.io/badge/tests-5246%20pytest%20%2B%201834%20JS%20core%20%2B%20E2E-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-5294%20pytest%20%2B%201834%20JS%20core%20%2B%20E2E-brightgreen.svg)](tests/)
 [![Codecov](https://codecov.io/gh/0xjc65eth/cypher65-war-room/branch/master/graph/badge.svg)](https://app.codecov.io/gh/0xjc65eth/cypher65-war-room)
 
 </div>
@@ -52,7 +52,7 @@ kept out of that decision surface.
 ├─ routes/                API blueprints (dashboard, alerts, settings, device control, solo mining, export)
 ├─ static/ + templates/   Dashboard UI (templates/dashboard.html, static/app.js, static/style.css)
 ├─ mobile/                React Native companion app
-├─ tests/                 5246+ pytest, JS core tests, Playwright E2E suite
+├─ tests/                 5294+ pytest, JS core tests, Playwright E2E suite
 └─ docs/                  Architecture, data model, audits, design system, mobile strategy
 ```
 
@@ -101,7 +101,7 @@ All settings are environment variables (see [`.env.example`](.env.example)):
 ## 🧪 Testing
 
 ```bash
-# Python unit + integration (5246+ tests)
+# Python unit + integration (5294+ tests)
 python -m pytest tests/ --cov=app --cov=helpers --cov=axe_fleet --cov=services --cov=core --cov-fail-under=80
 
 # JS core tests (rendering helpers, probability math, terminal)

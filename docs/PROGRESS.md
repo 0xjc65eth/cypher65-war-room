@@ -22,6 +22,8 @@
 
 | A2 | Roadmap review (Phase 2) | Approved with gates. (1) Isolate the perf script DB via `DB_PATH`. (2) E2.1: replace with literal `{}` and don't delete. (3) HSTS: no ProxyFix in the app, so use `is_cloud_deploy() or request.is_secure`, no preload; grep for camera/geo use first. (4) `/healthz` `age_s` is ~1.7e9 s before the first poll, an invented number, so make it null. (5) Metrics: test that non-loopback access without a key is rejected, and drop the request-counts claim. (6) SRI needs `crossorigin`, and the hash must come from real bytes. (7) Nonce: check ETag/304 and the SW cache, and use Playwright CSP-violation assertions. (8) Run E2E without the real poller. (9) Add rows for access audit, stale alerts and dashboard perf. |
 
+| A3 | CSP nonce RED branch (security) | Go: GET / is `no-store` with no ETag, and the SW skips documents, so there's no stale-nonce risk. Mint the nonce lazily in a context processor and only read it in `after_request`. Script-src only. Keep `'unsafe-inline'` as the CSP1 fallback, worded as "neutralized", not "removed". No strict-dynamic. Use the nonce on the 2 existing inline scripts, superseding the A1 JSON-block idea. Commit order: handlers → nonce → Playwright spec that clicks every converted control and asserts 0 `securitypolicyviolation`. Bump the app.js cache key |
+
 ### Baselines (measured 2026-12-07, before any V2 code change)
 | Suite | Result |
 |-------|--------|
@@ -62,10 +64,22 @@ Why E2E doesn't use `run-e2e.sh`: it starts `python app.py`, which runs the real
 | E1.3 | `/api/admin/metrics` (Prometheus text) | 🟡 | DONE | `d99f256` | Stdlib only. Admin gate tested for proxied, non-loopback and wrong-key requests. Unknown values omitted |
 | E2.3 | SRI on CDN scripts | 🟡 | PARTIAL | `c2eccf9` | Chart.js: sha384 from the npm tarball, matching jsDelivr. URL moved to the published `chart.umd.js`, because jsDelivr warns against SRI on its generated `.min`. Chromium: `window.Chart` loads, 0 console errors. **Sentry deferred**: its bundle isn't in the npm tarball, so there's no independent second source |
 
+| E2.4 | CSP nonce | 🔴 | DONE on branch, **not merged** | `claude/red-csp-nonce` @ `838991f` (`1a88d98`, `337caf3`) | pytest 5309/2 skipped, 86.55%; JS 1834; flake8 0; Playwright 126 passed / 2 pre-existing offline failures, incl. `csp-nonce.spec.js` 6/6 (both projects, with a negative control). See `docs/RED_CSP_NONCE.md` |
+
 #### Checkpoint after 7 tasks
 - pytest **5294 passed, 2 skipped**, coverage **86.53%** (baseline 5259 / 86.49%)
 - JS 1834 ✓ · flake8 0 · E2E dashboard 56 passed / 2 failed (same pre-existing offline-mode failures as the baseline)
-- Pending: E2.4 RED CSP nonce branch, Phase 4 validation, V2_REPORT
+- Pending at that point: E2.4 RED CSP nonce branch, Phase 4 validation, V2_REPORT
+
+### Phase 4 — validation
+- **Perf after** (`scripts/perf_baseline.py --n 300`): `/` p50 0.639 ms / p95 0.931 ms, 259,252 B (+187 B, from the Permissions-Policy header and template changes). `/api/healthz` p50 0.326 / p95 0.361 ms, 233 B (+46 B of new fields). `/api/v1/status` p50 0.322 / p95 0.351 ms. Assets unchanged on v2-upgrade (`app.js` 235,893 B gzip). The deltas are sub-millisecond and within run-to-run noise on this machine.
+- **Secret scan** (`7638cbe..claude/v2-upgrade` and `claude/v2-upgrade..claude/red-csp-nonce`, regex for keys/tokens/PEM/BTC/ETH addresses): **clean**. The only key-like strings are obvious test fixtures (`operator-key-for-tests-…`).
+- **Dependencies**: V2 changes no dependency file.
+  - `pip-audit -r requirements.txt` (isolated venv): **No known vulnerabilities found**.
+  - `npm audit`: 6 moderate (`fast-uri`, dev tooling), below the CI `--audit-level=high` gate. Pre-existing.
+  - **Finding:** the local interpreter is a shared global env whose versions differ from the pins (requests 2.32.5 vs 2.34.2, PyJWT 2.13.0 vs 2.15.1, cryptography 46.0.5 vs 50.0.2) and that carries many CVEs from unrelated packages (aider, litellm, pillow…). Local test runs therefore don't exercise the pinned versions; CI does. Recommendation: a project venv.
+  - **Finding:** `pywebpush>=2.5.0` and `sentry-sdk>=3.0.1` are not exact pins, so `pip-audit --no-deps` refuses them.
+- **Tools installed this cycle**: none. `pip-audit` 2.10.1 was already present (same version CI pins).
 
 ---
 
