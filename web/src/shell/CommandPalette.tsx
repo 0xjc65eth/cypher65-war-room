@@ -10,7 +10,7 @@ export interface CommandResult {
 
 /** Minúsculas e sem acentos (NFD + remoção de marcas combinantes). */
 function norm(text: string): string {
-  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
 /**
@@ -68,10 +68,7 @@ function PaletteDialog({ onClose }: { onClose(): void }) {
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     const n = results.length;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
-    } else if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (n) setActive((activeIndex + 1) % n);
     } else if (e.key === 'ArrowUp') {
@@ -80,8 +77,17 @@ function PaletteDialog({ onClose }: { onClose(): void }) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       go(results[activeIndex]);
+    }
+  }
+
+  // Esc e Tab valem para qualquer elemento dentro do diálogo, não só o campo.
+  function onDialogKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
     } else if (e.key === 'Tab') {
       e.preventDefault(); // foco preso no campo: a lista é navegada por setas
+      inputRef.current?.focus();
     }
   }
 
@@ -93,7 +99,17 @@ function PaletteDialog({ onClose }: { onClose(): void }) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="cmd" role="dialog" aria-modal="true" aria-label="Buscar seção">
+      <div
+        className="cmd"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Buscar seção"
+        onKeyDown={onDialogKeyDown}
+        onMouseDown={(e) => {
+          // Mantém o foco no campo ao clicar em opção, dica ou margem.
+          if (e.target !== inputRef.current) e.preventDefault();
+        }}
+      >
         <input
           ref={inputRef}
           className="cmd__input"

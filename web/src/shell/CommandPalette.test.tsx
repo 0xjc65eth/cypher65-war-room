@@ -106,6 +106,7 @@ describe('CommandPalette in the shell', () => {
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
     fireEvent.mouseDown(screen.getByTestId('cmd-backdrop'));
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: /Buscar seção/ })).toHaveFocus();
   });
 
   it('arrows move the active option via aria-activedescendant', () => {
@@ -186,5 +187,34 @@ describe('CommandPalette in the shell', () => {
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
     expect((screen.getByRole('combobox') as HTMLInputElement).value).toBe('');
+  });
+
+  it('Esc still closes and restores focus when an element other than the input has the event', () => {
+    setup();
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    (screen.getByRole('combobox') as HTMLInputElement).blur();
+    fireEvent.keyDown(screen.getAllByRole('option')[2], { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: /Buscar seção/ })).toHaveFocus();
+  });
+
+  it('Tab from outside the input is prevented and focus returns to the input', () => {
+    setup();
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    const input = screen.getByRole('combobox');
+    input.blur();
+    const notPrevented = fireEvent.keyDown(screen.getAllByRole('option')[0], { key: 'Tab' });
+    expect(notPrevented).toBe(false);
+    expect(input).toHaveFocus();
+  });
+
+  it('mousedown inside the dialog keeps focus in the input, except on the input itself', () => {
+    setup();
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    const input = screen.getByRole('combobox');
+    expect(fireEvent.mouseDown(screen.getByText(/Esc fechar/))).toBe(false);
+    expect(fireEvent.mouseDown(screen.getAllByRole('option')[0])).toBe(false);
+    expect(fireEvent.mouseDown(input)).toBe(true);
+    expect(input).toHaveFocus();
   });
 });
