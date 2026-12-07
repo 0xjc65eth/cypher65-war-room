@@ -3232,7 +3232,7 @@
   window.BTC_ADDRESS = '{{ btc_address|default("", True) }}';
   window.WORKER_NAME = '{{ worker_name|default("", True) }}';
   window.POLL_INTERVAL_MS = {{ poll_interval_ms|default(15000) }};
-  window.SETTINGS_CACHE = {{ settings_json|safe if settings_json is defined else '{}' }};
+  window.SETTINGS_CACHE = {};  /* filled by /api/settings in 40-app-logic.js; never server-injected (V2 E2.1) */
 </script>  <!-- Export modal -->
   <!-- BRAIINS SPOT BUY MODAL (real money — typed confirmation required) -->
   <div id="braiins-buy-modal" class="modal-overlay">
