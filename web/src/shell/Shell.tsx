@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { useSnapshot } from '../api/useSnapshot';
+import { findSection } from '../nav/registry';
+import { ModuleNav } from './ModuleNav';
+import { PendingSection } from './PendingSection';
+import { SectionTabs, panelId, tabId } from './SectionTabs';
+import { StatusStrip } from './StatusStrip';
+import { TopBar } from './TopBar';
+import { deriveStatus } from './status';
+import './Shell.css';
+
+/** Relógio de 1 s: Reading só recalcula a idade ao renderizar. */
+function useNow(intervalMs = 1000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
+
+function NotFound() {
+  return (
+    <div className="notfound">
+      <h1 className="main__title">Seção não encontrada</h1>
+      <p>O endereço não corresponde a nenhum módulo desta interface.</p>
+      <Link className="pending__link" to="/painel">
+        Voltar ao painel
+      </Link>
+    </div>
+  );
+}
+
+export function Shell() {
+  const { moduleId = '', sectionId } = useParams();
+  const nowMs = useNow();
+  const { data, error, lastOkAtMs } = useSnapshot();
+  const found = findSection(moduleId, sectionId);
+  const status = deriveStatus(data, nowMs);
+
+  return (
+    <div className="shell">
+      <TopBar
+        module={found?.module}
+        section={found?.section}
+        snapshotTs={data?.ts}
+        hasData={data != null}
+        connectionError={error != null}
+        lastOkAtMs={lastOkAtMs}
+        nowMs={nowMs}
+      />
+      <StatusStrip model={status} observedAtSec={data?.ts} nowMs={nowMs} />
+      <div className="shell__body">
+        <ModuleNav />
+        <main className="main">
+          {found ? (
+            <>
+              <h1 className="main__title">{found.module.label}</h1>
+              <SectionTabs module={found.module} activeId={found.section.id} />
+              <div
+                className="main__panel"
+                role="tabpanel"
+                id={panelId(found.module.id, found.section.id)}
+                aria-labelledby={tabId(found.module.id, found.section.id)}
+                tabIndex={0}
+              >
+                <PendingSection module={found.module} section={found.section} />
+              </div>
+            </>
+          ) : (
+            <NotFound />
+          )}
+        </main>
+      </div>
+      {/* Ponto de montagem da barra de comando ⌘K (Task 6). */}
+    </div>
+  );
+}

@@ -24,6 +24,10 @@ export interface Snapshot {
   // (undefined), não null. Dicts de upstream; não tipados na fase 1.
   worker?: Record<string, unknown> | null;
   pool?: Record<string, unknown> | null;
+  /** Workers reportados pela pool (static/src/39b-dashboard.js usa .length). */
+  all_workers?: Array<Record<string, unknown>>;
+  /** Equipamentos locais com telemetria (formato varia; ver services/sse.py). */
+  axe_fleet?: Array<Record<string, unknown>>;
   network: SnapshotNetwork;
   btc_price: SnapshotBtcPrice;
 }
