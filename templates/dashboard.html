@@ -11,7 +11,7 @@
      (o retry hack _mktGridRetried no app.js era sintoma deste bloqueio).
      Quem usa Chart guarda com `typeof Chart === 'undefined'` e re-renderiza
      no próximo poll — zero risco de boot race. -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous" defer></script>
 {% if sentry_dsn %}
 <!-- Frontend Sentry (env-gated): carrega o SDK do browser só quando o
      operador configurou SENTRY_DSN. Sem DSN este bloco nem renderiza —
