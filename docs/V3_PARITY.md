@@ -13,21 +13,21 @@ Uma linha por função do dashboard legado (`/`) e das páginas separadas; o sta
 
 ## Paridade por função
 
-> **Atenção — vínculos heurísticos, a verificar.** `Rotas de API`: literais `/api/...` do HTML do painel e dos blocos de função de `static/src/*.js` que citam o id do painel (ou um id filho `id-...`) ou chamam, num salto, uma função que o cita; rota ainda sem painel vai, em último caso, aos painéis cujo `data-module` aparece no nome do arquivo JS (ex.: `41-automations.js`); célula `—` = nenhuma rota atribuída com segurança (veja "Rotas não atribuídas"). `Spec legado`: specs que citam o id do painel, uma rota atribuída a ele ou o seu `[data-module=...]` (este último é amplo: vale para todos os painéis do módulo).
+> **Atenção — vínculos heurísticos, a verificar.** `Rotas de API`: literais `/api/...` do HTML do painel e dos blocos de função de `static/src/*.js` que citam o id do painel (ou um id filho `id-...`) ou chamam, num salto, uma função que o cita; célula `—` = nenhuma rota atribuída com segurança (inclui painéis alimentados por dados de `/api/snapshot`; veja "Rotas não atribuídas"). `Spec legado`: specs que citam o id do painel, uma rota atribuída a ele ou o seu `[data-module=...]` (este último é amplo: vale para todos os painéis do módulo).
 
 | Módulo | Função | Origem | Rotas de API | Spec legado | Status v3 |
 | --- | --- | --- | --- | --- | --- |
-| dashboard | operation-console | `dashboard.html#operation-console` | `/api/axe-fleet/devices`<br>`/api/chart-data` | `accessibility.spec.js`<br>`auth.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`live-mining.spec.js`<br>`pause-resume-agent.spec.js`<br>`restart-agent.spec.js`<br>`terminal-console.spec.js`<br>`topbar-responsive.spec.js` | falta |
-| dashboard | Cotações | `dashboard.html (seção sem id: .console-market-strip)` | `/api/chart-data` | `terminal-console.spec.js` | falta |
-| dashboard | .console-performance | `dashboard.html (seção sem id: .console-performance)` | `/api/chart-data` | `terminal-console.spec.js` | falta |
-| dashboard | Contexto da rede Bitcoin | `dashboard.html (seção sem id: .console-market-strip)` | `/api/chart-data` | `terminal-console.spec.js` | falta |
-| dashboard, analysis | operational-overview | `dashboard.html#operational-overview` | `/api/axe-fleet/health`<br>`/api/chart-data` | `auth.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`terminal-console.spec.js`<br>`webln.spec.js` | falta |
-| analysis, fleet | Worker fleet | `dashboard.html#section-fleet` | `/api/agent/token`<br>`/api/agent/tokens/revoke`<br>`/api/axe-fleet/detect`<br>`/api/axe-fleet/diagnose`<br>`/api/axe-fleet/remote/onboarding`<br>`/api/axe-fleet/scan`<br>`/api/axe-fleet/scan/subnets`<br>`/api/axe-fleet/summary`<br>`/api/devices`<br>`/api/network/scan`<br>`/api/tailscale` | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`detect-endpoint.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-mining.spec.js`<br>`operational-evidence-states.spec.js`<br>`webln.spec.js` | falta |
-| fleet | raio-x | `dashboard.html#raio-x` | `/api/agent/token`<br>`/api/agent/tokens/revoke`<br>`/api/axe-fleet/detect`<br>`/api/axe-fleet/diagnose`<br>`/api/axe-fleet/remote/onboarding`<br>`/api/axe-fleet/scan`<br>`/api/axe-fleet/scan/subnets`<br>`/api/axe-fleet/summary`<br>`/api/devices`<br>`/api/network/scan`<br>`/api/tailscale` | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`detect-endpoint.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-mining.spec.js`<br>`operational-evidence-states.spec.js` | falta |
+| dashboard | operation-console | `dashboard.html#operation-console` | `/api/axe-fleet/devices` | `accessibility.spec.js`<br>`auth.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`live-mining.spec.js`<br>`pause-resume-agent.spec.js`<br>`restart-agent.spec.js`<br>`terminal-console.spec.js`<br>`topbar-responsive.spec.js` | falta |
+| dashboard | Cotações | `dashboard.html (seção sem id: .console-market-strip)` | — | — | falta |
+| dashboard | .console-performance | `dashboard.html (seção sem id: .console-performance)` | — | — | falta |
+| dashboard | Contexto da rede Bitcoin | `dashboard.html (seção sem id: .console-market-strip)` | — | — | falta |
+| dashboard, analysis | operational-overview | `dashboard.html#operational-overview` | `/api/axe-fleet/health` | `auth.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`terminal-console.spec.js`<br>`webln.spec.js` | falta |
+| analysis, fleet | Worker fleet | `dashboard.html#section-fleet` | — | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`operational-evidence-states.spec.js`<br>`webln.spec.js` | falta |
+| fleet | raio-x | `dashboard.html#raio-x` | — | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`operational-evidence-states.spec.js` | falta |
 | analysis | TELEMETRIA DO WORKER | `dashboard.html#hero-worker` | `/api/snapshot` | `comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js`<br>`webln.spec.js` | falta |
 | analysis | DIAGNÓSTICOS | `dashboard.html#command-center-panel` | — | `dashboard.spec.js`<br>`operational-evidence-states.spec.js`<br>`webln.spec.js` | falta |
 | analysis | POOL / CONTEXTO | `dashboard.html#pool-overview` | `/api/snapshot` | `comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js`<br>`webln.spec.js` | falta |
-| wallet | CONTA | `dashboard.html#account-panel` | `/api/donations`<br>`/api/set-address`<br>`/api/settings`<br>`/api/support-config`<br>`/api/wallet/history` | `operational-evidence-states.spec.js`<br>`public-static-worker.spec.js`<br>`rentals.spec.js`<br>`upgrade-btc.spec.js`<br>`wallet-identity.spec.js` | falta |
+| wallet | CONTA | `dashboard.html#account-panel` | — | — | falta |
 | analysis | REDE BITCOIN | `dashboard.html#network-panel` | — | `dashboard.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`terminal-console.spec.js`<br>`webln.spec.js` | falta |
 | analysis | HALVING | `dashboard.html#halving-panel` | — | `dashboard.spec.js`<br>`operational-evidence-states.spec.js`<br>`webln.spec.js` | falta |
 | analysis | TAXAS / SAT/VB | `dashboard.html#fees-panel` | — | `dashboard.spec.js`<br>`operational-evidence-states.spec.js`<br>`webln.spec.js` | falta |
@@ -37,16 +37,16 @@ Uma linha por função do dashboard legado (`/`) e das páginas separadas; o sta
 | probability | MODELO DE BLOCO | `dashboard.html#block-hunt-panel` | — | `dashboard.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js` | falta |
 | market | HASH MARKET · SHA-256 | `dashboard.html#market-panel` | `/api/market/trend`<br>`/api/snapshot` | `comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | falta |
 | market | COMPARAÇÃO / CENÁRIOS | `dashboard.html#decision-matrix-panel` | — | `dashboard.spec.js`<br>`market-affiliate.spec.js` | falta |
-| rentals | ALUGUÉIS / DESEMPENHO | `dashboard.html#rentals-panel` | `/api/market/trend`<br>`/api/push/subscribe`<br>`/api/push/vapid-key`<br>`/api/rentals`<br>`/api/rentals.market_signals`<br>`/api/rentals/backtest`<br>`/api/rentals/export`<br>`/api/rentals/rig`<br>`/api/rentals/rig/blacklist`<br>`/api/rentals/series`<br>`/api/rentals/series/rentals`<br>`/api/snapshot`<br>`/api/stream` | `admin-audit.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`rentals-accepted-restored.spec.js`<br>`rentals-accepted.spec.js`<br>`rentals-analysis-csv.spec.js`<br>`rentals-avoid.spec.js`<br>`rentals-currency-units.spec.js`<br>`rentals-evidence.spec.js`<br>`rentals-load-error.spec.js`<br>`rentals-toolbar.spec.js`<br>`rentals.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | falta |
-| rentals | rentals-evidence | `dashboard.html#rentals-evidence` | `/api/push/subscribe`<br>`/api/push/vapid-key`<br>`/api/rentals`<br>`/api/rentals.market_signals`<br>`/api/rentals/backtest`<br>`/api/rentals/detail`<br>`/api/rentals/export`<br>`/api/rentals/rig`<br>`/api/rentals/rig/blacklist`<br>`/api/rentals/series`<br>`/api/rentals/series/rentals`<br>`/api/stream` | `admin-audit.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`rentals-accepted-restored.spec.js`<br>`rentals-accepted.spec.js`<br>`rentals-analysis-csv.spec.js`<br>`rentals-avoid.spec.js`<br>`rentals-currency-units.spec.js`<br>`rentals-evidence.spec.js`<br>`rentals-load-error.spec.js`<br>`rentals-toolbar.spec.js`<br>`rentals.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js` | falta |
-| automations | ASSISTENTE / MINERAÇÃO | `dashboard.html#ai-operator-panel` | `/api/alerts`<br>`/api/alerts/acknowledge`<br>`/api/alerts/history`<br>`/api/auto-pilot/autonomous`<br>`/api/auto-pilot/recommendations`<br>`/api/auto-pilot/recommendations/audit`<br>`/api/automation-executions`<br>`/api/automation-rules`<br>`/api/automation/arm`<br>`/api/automation/dry-run`<br>`/api/automation/dry-run/replay`<br>`/api/automation/status`<br>`/api/leaderboard`<br>`/api/snapshot` | `alert-center-tabs.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`auto-pilot-dryrun.spec.js`<br>`automations-arm.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | falta |
-| automations | AUTOMAÇÕES / ORIENTAÇÕES | `dashboard.html#ap-advisory-panel` | `/api/alerts`<br>`/api/alerts/acknowledge`<br>`/api/alerts/history`<br>`/api/auto-pilot/autonomous`<br>`/api/auto-pilot/recommendations`<br>`/api/auto-pilot/recommendations/audit`<br>`/api/automation-executions`<br>`/api/automation-rules`<br>`/api/automation/arm`<br>`/api/automation/dry-run`<br>`/api/automation/dry-run/replay`<br>`/api/automation/status`<br>`/api/leaderboard` | `alert-center-tabs.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`auto-pilot-dryrun.spec.js`<br>`automations-arm.spec.js`<br>`dashboard.spec.js`<br>`live-metrics-pagination.spec.js`<br>`operational-evidence-states.spec.js` | falta |
-| automations | AUTOMAÇÕES / SIMULAÇÃO | `dashboard.html#ap-dryrun-panel` | `/api/alerts`<br>`/api/alerts/acknowledge`<br>`/api/alerts/history`<br>`/api/auto-pilot/autonomous`<br>`/api/auto-pilot/recommendations`<br>`/api/auto-pilot/recommendations/audit`<br>`/api/automation-executions`<br>`/api/automation-rules`<br>`/api/automation/arm`<br>`/api/automation/dry-run`<br>`/api/automation/dry-run/replay`<br>`/api/automation/status`<br>`/api/leaderboard` | `alert-center-tabs.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`auto-pilot-dryrun.spec.js`<br>`automations-arm.spec.js`<br>`dashboard.spec.js`<br>`live-metrics-pagination.spec.js`<br>`operational-evidence-states.spec.js` | falta |
-| fleet | DISPOSITIVOS / SHA-256 | `dashboard.html#axe-fleet-panel` | `/api/agent/token`<br>`/api/agent/tokens/revoke`<br>`/api/axe-fleet/detect`<br>`/api/axe-fleet/diagnose`<br>`/api/axe-fleet/remote/onboarding`<br>`/api/axe-fleet/scan`<br>`/api/axe-fleet/scan/subnets`<br>`/api/axe-fleet/summary`<br>`/api/devices`<br>`/api/market/trend`<br>`/api/network/scan`<br>`/api/snapshot`<br>`/api/tailscale` | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`detect-endpoint.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`live-mining.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | falta |
+| rentals | ALUGUÉIS / DESEMPENHO | `dashboard.html#rentals-panel` | `/api/market/trend`<br>`/api/push/subscribe`<br>`/api/push/vapid-key`<br>`/api/rentals`<br>`/api/rentals/export`<br>`/api/rentals/rig/blacklist`<br>`/api/snapshot`<br>`/api/stream` | `admin-audit.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`rentals-accepted-restored.spec.js`<br>`rentals-accepted.spec.js`<br>`rentals-analysis-csv.spec.js`<br>`rentals-avoid.spec.js`<br>`rentals-currency-units.spec.js`<br>`rentals-evidence.spec.js`<br>`rentals-load-error.spec.js`<br>`rentals-toolbar.spec.js`<br>`rentals.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | falta |
+| rentals | rentals-evidence | `dashboard.html#rentals-evidence` | `/api/push/subscribe`<br>`/api/push/vapid-key`<br>`/api/rentals`<br>`/api/rentals/detail`<br>`/api/rentals/export`<br>`/api/rentals/rig/blacklist`<br>`/api/stream` | `admin-audit.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`rentals-accepted-restored.spec.js`<br>`rentals-accepted.spec.js`<br>`rentals-analysis-csv.spec.js`<br>`rentals-avoid.spec.js`<br>`rentals-currency-units.spec.js`<br>`rentals-evidence.spec.js`<br>`rentals-load-error.spec.js`<br>`rentals-toolbar.spec.js`<br>`rentals.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js` | falta |
+| automations | ASSISTENTE / MINERAÇÃO | `dashboard.html#ai-operator-panel` | `/api/snapshot` | `alert-center-tabs.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`auto-pilot-dryrun.spec.js`<br>`automations-arm.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | falta |
+| automations | AUTOMAÇÕES / ORIENTAÇÕES | `dashboard.html#ap-advisory-panel` | — | `alert-center-tabs.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`auto-pilot-dryrun.spec.js`<br>`automations-arm.spec.js`<br>`dashboard.spec.js` | falta |
+| automations | AUTOMAÇÕES / SIMULAÇÃO | `dashboard.html#ap-dryrun-panel` | — | `alert-center-tabs.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`auto-pilot-dryrun.spec.js`<br>`automations-arm.spec.js`<br>`dashboard.spec.js` | falta |
+| fleet | DISPOSITIVOS / SHA-256 | `dashboard.html#axe-fleet-panel` | `/api/market/trend`<br>`/api/snapshot` | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | falta |
 | alerts | EVENTOS / SHARES | `dashboard.html#events-panel` | — | — | falta |
 | analysis | POOL / RANKING | `dashboard.html#leaderboard-panel` | — | `dashboard.spec.js`<br>`operational-evidence-states.spec.js`<br>`webln.spec.js` | falta |
 | live | SHARES / ATIVIDADE | `dashboard.html#timeline-panel` | — | `accessibility.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-mining.spec.js`<br>`pause-resume-agent.spec.js`<br>`restart-agent.spec.js`<br>`terminal.spec.js` | falta |
-| fleet | AGENTE LOCAL / TAILSCALE | `dashboard.html#remote-panel` | `/api/agent/token`<br>`/api/agent/tokens/revoke`<br>`/api/axe-fleet/detect`<br>`/api/axe-fleet/diagnose`<br>`/api/axe-fleet/remote/onboarding`<br>`/api/axe-fleet/scan`<br>`/api/axe-fleet/scan/subnets`<br>`/api/axe-fleet/summary`<br>`/api/devices`<br>`/api/network/scan`<br>`/api/tailscale` | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`detect-endpoint.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-mining.spec.js`<br>`operational-evidence-states.spec.js` | falta |
+| fleet | AGENTE LOCAL / TAILSCALE | `dashboard.html#remote-panel` | — | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`operational-evidence-states.spec.js` | falta |
 | alerts | ALERTAS / OPERAÇÃO | `dashboard.html#alerts-panel` | — | — | falta |
 | admin | ADMINISTRAÇÃO | `dashboard.html#admin-panel` | `/api/admin/analytics`<br>`/api/admin/conversion`<br>`/api/admin/degradation-rate`<br>`/api/admin/docs-feedback`<br>`/api/admin/error-rate`<br>`/api/admin/pool-metrics`<br>`/api/admin/rentals/accepted-recos`<br>`/api/admin/sessions` | `admin-analytics.spec.js`<br>`admin-audit.spec.js`<br>`conversion-admin.spec.js`<br>`operational-evidence-states.spec.js` | falta |
 | admin | admin-analytics | `dashboard.html#admin-analytics` | `/api/admin/analytics`<br>`/api/admin/conversion`<br>`/api/admin/degradation-rate`<br>`/api/admin/docs-feedback`<br>`/api/admin/error-rate`<br>`/api/admin/pool-metrics`<br>`/api/admin/rentals/accepted-recos`<br>`/api/admin/sessions` | `admin-analytics.spec.js`<br>`admin-audit.spec.js`<br>`conversion-admin.spec.js`<br>`operational-evidence-states.spec.js` | falta |
@@ -58,7 +58,7 @@ Uma linha por função do dashboard legado (`/`) e das páginas separadas; o sta
 | probability | ⬡ SESSION P(≥1) ESTIMATE · OBSERVED WORK | `dashboard.html#chart-cumulative-p-panel` | — | `dashboard.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js` | falta |
 | probability | ▦ SHARE DIFFICULTY DISTRIBUTION | `dashboard.html#chart-share-dist-panel` | — | `dashboard.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js` | falta |
 | probability | ◈ SESSION EVIDENCE | `dashboard.html#session-evidence-panel` | — | `dashboard.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js` | falta |
-| fleet | ⤒ HASHRATE COMPARISON · REPORTED vs POOL | `dashboard.html#hr-compare-panel` | `/api/agent/token`<br>`/api/agent/tokens/revoke`<br>`/api/axe-fleet/detect`<br>`/api/axe-fleet/diagnose`<br>`/api/axe-fleet/remote/onboarding`<br>`/api/axe-fleet/scan`<br>`/api/axe-fleet/scan/subnets`<br>`/api/axe-fleet/summary`<br>`/api/devices`<br>`/api/network/scan`<br>`/api/tailscale` | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`detect-endpoint.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-mining.spec.js`<br>`operational-evidence-states.spec.js` | falta |
+| fleet | ⤒ HASHRATE COMPARISON · REPORTED vs POOL | `dashboard.html#hr-compare-panel` | — | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`operational-evidence-states.spec.js` | falta |
 | live | live-mining-panel | `dashboard.html#live-mining-panel` | — | `accessibility.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-mining.spec.js`<br>`pause-resume-agent.spec.js`<br>`restart-agent.spec.js`<br>`terminal.spec.js` | falta |
 | probability | ☀ SOLO & STATS | `dashboard.html#solo-stats-panel` | `/api/market/trend`<br>`/api/snapshot` | `comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | falta |
 | live | >> LIVE TERMINAL | `dashboard.html#terminal-panel` | `/api/push/subscribe`<br>`/api/push/vapid-key`<br>`/api/stream` | `accessibility.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-mining.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`pause-resume-agent.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`restart-agent.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`terminal.spec.js`<br>`timezone-alert-order.spec.js` | falta |
@@ -132,30 +132,65 @@ Uma linha por função do dashboard legado (`/`) e das páginas separadas; o sta
 
 Rotas `/api` citadas em `static/src/*.js` em blocos que não referenciam nenhum painel (ou fora dos painéis listados). Nada se perde: precisam de atribuição manual na fase 2.
 
-| Rota | Arquivos JS |
-| --- | --- |
-| `/api/ai/query` | `40-app-logic.js` |
-| `/api/analytics/track` | `40-app-logic.js` |
-| `/api/auth/login` | `38-billing-auth.js` |
-| `/api/auth/logout` | `38-billing-auth.js` |
-| `/api/auth/refresh` | `38-billing-auth.js` |
-| `/api/axe-fleet` | `38-billing-auth.js` |
-| `/api/conversion/track` | `38-billing-auth.js` |
-| `/api/docs/feedback` | `40-app-logic.js` |
-| `/api/license-status` | `38-billing-auth.js` |
-| `/api/rentals/braiins/bid` | `40-app-logic.js` |
-| `/api/rentals/braiins/market` | `40-app-logic.js` |
-| `/api/rentals/braiins/quote` | `40-app-logic.js` |
-| `/api/settings/test-auto-exclude-alert` | `40-app-logic.js` |
-| `/api/settings/test-braiins` | `40-app-logic.js` |
-| `/api/settings/test-mrr` | `40-app-logic.js` |
-| `/api/settings/test-webhook` | `40-app-logic.js` |
-| `/api/solo-mining/calc` | `39-terminal.js` |
-| `/api/solo-mining/compare` | `39-terminal.js` |
-| `/api/solo-mining/network` | `39-terminal.js` |
-| `/api/upgrade/checkout` | `38-billing-auth.js` |
-| `/api/upgrade/status` | `38-billing-auth.js` |
-| `/api/upgrade/webln/confirm` | `38-billing-auth.js` |
+| Rota | Arquivos JS | Módulo provável (pelo nome do arquivo) |
+| --- | --- | --- |
+| `/api/agent/token` | `49-axe-fleet.js` | fleet |
+| `/api/agent/tokens/revoke` | `49-axe-fleet.js` | fleet |
+| `/api/ai/query` | `40-app-logic.js` | — |
+| `/api/alerts` | `41-automations.js` | automations |
+| `/api/alerts/acknowledge` | `41-automations.js` | automations |
+| `/api/alerts/history` | `41-automations.js` | automations |
+| `/api/analytics/track` | `40-app-logic.js` | — |
+| `/api/auth/login` | `38-billing-auth.js` | — |
+| `/api/auth/logout` | `38-billing-auth.js` | — |
+| `/api/auth/refresh` | `38-billing-auth.js` | — |
+| `/api/auto-pilot/autonomous` | `41-automations.js` | automations |
+| `/api/auto-pilot/recommendations` | `41-automations.js` | automations |
+| `/api/auto-pilot/recommendations/audit` | `41-automations.js` | automations |
+| `/api/automation-executions` | `41-automations.js` | automations |
+| `/api/automation-rules` | `41-automations.js` | automations |
+| `/api/automation/arm` | `41-automations.js` | automations |
+| `/api/automation/dry-run` | `41-automations.js` | automations |
+| `/api/automation/dry-run/replay` | `41-automations.js` | automations |
+| `/api/automation/status` | `41-automations.js` | automations |
+| `/api/axe-fleet` | `38-billing-auth.js` | — |
+| `/api/axe-fleet/detect` | `49-axe-fleet.js` | fleet |
+| `/api/axe-fleet/diagnose` | `49-axe-fleet.js` | fleet |
+| `/api/axe-fleet/remote/onboarding` | `49-axe-fleet.js` | fleet |
+| `/api/axe-fleet/scan` | `49-axe-fleet.js` | fleet |
+| `/api/axe-fleet/scan/subnets` | `49-axe-fleet.js` | fleet |
+| `/api/axe-fleet/summary` | `48-fleet-cc.js` | fleet |
+| `/api/chart-data` | `39b-dashboard.js` | dashboard |
+| `/api/conversion/track` | `38-billing-auth.js` | — |
+| `/api/devices` | `49-axe-fleet.js` | fleet |
+| `/api/docs/feedback` | `40-app-logic.js` | — |
+| `/api/donations` | `37-wallet-support.js`<br>`38-billing-auth.js` | wallet |
+| `/api/leaderboard` | `41-automations.js` | automations |
+| `/api/license-status` | `38-billing-auth.js` | — |
+| `/api/network/scan` | `49-axe-fleet.js` | fleet |
+| `/api/rentals.market_signals` | `46-rentals.js` | rentals |
+| `/api/rentals/backtest` | `46-rentals.js` | rentals |
+| `/api/rentals/braiins/bid` | `40-app-logic.js` | — |
+| `/api/rentals/braiins/market` | `40-app-logic.js` | — |
+| `/api/rentals/braiins/quote` | `40-app-logic.js` | — |
+| `/api/rentals/rig` | `46-rentals.js` | rentals |
+| `/api/rentals/series` | `46-rentals.js` | rentals |
+| `/api/rentals/series/rentals` | `46-rentals.js` | rentals |
+| `/api/set-address` | `37-wallet-support.js`<br>`40-app-logic.js` | wallet |
+| `/api/settings` | `37-wallet-support.js`<br>`40-app-logic.js` | wallet |
+| `/api/settings/test-auto-exclude-alert` | `40-app-logic.js` | — |
+| `/api/settings/test-braiins` | `40-app-logic.js` | — |
+| `/api/settings/test-mrr` | `40-app-logic.js` | — |
+| `/api/settings/test-webhook` | `40-app-logic.js` | — |
+| `/api/solo-mining/calc` | `39-terminal.js` | — |
+| `/api/solo-mining/compare` | `39-terminal.js` | — |
+| `/api/solo-mining/network` | `39-terminal.js` | — |
+| `/api/support-config` | `37-wallet-support.js` | wallet |
+| `/api/tailscale` | `49-axe-fleet.js` | fleet |
+| `/api/upgrade/checkout` | `38-billing-auth.js` | — |
+| `/api/upgrade/status` | `38-billing-auth.js` | — |
+| `/api/upgrade/webln/confirm` | `38-billing-auth.js` | — |
+| `/api/wallet/history` | `37-wallet-support.js` | wallet |
 
 ## Rotas
 

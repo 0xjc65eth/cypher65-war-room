@@ -146,14 +146,15 @@ def test_attach_js_routes_follows_one_call_hop():
     assert [u["route"] for u in unassigned] == ["/api/other"]
 
 
-def test_attach_js_routes_module_by_filename_fallback():
+def test_filename_module_is_only_a_hint_never_a_panel_cell():
     js = "(function () {\n  function poll() {\n    return authFetch('/api/automation/status');\n  }\n})();\n"
-    panels = [{"id": "a-panel", "apis": [], "modules": ["automations"]},
-              {"id": "b-panel", "apis": [], "modules": ["market"]}]
+    panels = [{"id": "a-panel", "eyebrow": "A", "apis": [], "modules": ["automations"]}]
     unassigned = gen.attach_js_routes(panels, {"41-automations.js": js})
-    assert panels[0]["apis"] == ["/api/automation/status"]
-    assert panels[1]["apis"] == []
-    assert unassigned == []
+    assert panels[0]["apis"] == []
+    assert unassigned == [{"route": "/api/automation/status", "files": ["41-automations.js"],
+                           "module_hint": ["automations"]}]
+    md = gen.render_markdown(panels, [], [], [], unassigned=unassigned)
+    assert "| `/api/automation/status` | `41-automations.js` | automations |" in md
 
 
 def test_attach_js_routes_reports_unassigned_honestly():
@@ -192,7 +193,7 @@ def test_render_lists_unassigned_routes_and_heuristic_note():
     by_id, unassigned = _attributed()
     md = gen.render_markdown(list(by_id.values()), [], [], [], unassigned=unassigned)
     assert "## Rotas não atribuídas" in md
-    assert "| `/api/orphan/thing` | `10-sample.js` |" in md
+    assert "| `/api/orphan/thing` | `10-sample.js` | — |" in md
     assert "heurísticos" in md
 
 

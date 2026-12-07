@@ -192,7 +192,6 @@ def extract_specs(spec_dir: Path) -> list[dict]:
 
 _FUNC_START_RE = re.compile(
     r"^ {0,2}(?:(?:async\s+)?function\b|(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:\(|function\b|\w+\s*=>))")
-_MAX_TOP_INDENT = 2
 
 
 def _js_blocks(text: str) -> list[str]:
@@ -228,7 +227,8 @@ def attach_js_routes(panels: list[dict], sources: dict[str, str]) -> list[dict]:
     chama, um salto) referencia pelo id.
 
     Altera `panels[i]["apis"]` (união ordenada). Devolve as rotas que nenhum bloco
-    justificou: [{"route", "files"}], ordenadas. Heurística; ver nota no documento gerado.
+    justificou: [{"route", "files", "module_hint"}], ordenadas.
+    `module_hint` (módulos citados no nome do arquivo) é só dica e nunca preenche células de painel. Heurística; ver nota no documento gerado.
     """
     blocks: list[tuple[str, str, str]] = []  # (arquivo, nome, texto)
     for name in sorted(sources):
@@ -255,18 +255,14 @@ def attach_js_routes(panels: list[dict], sources: dict[str, str]) -> list[dict]:
             if any(_block_refs_panel(t, p["id"]) for t in scope):
                 p["apis"] = sorted(set(p["apis"]) | set(routes))
                 attributed.update(routes)
-    # Segundo nível (mais frouxo): rota ainda sem painel num arquivo cujo nome cita um data-module
-    # (ex.: 41-automations.js -> módulo `automations`) vai para os painéis desse módulo.
+    all_modules = {m for p in panels for m in p.get("modules", ())}
+    result = []
     for r, files in sorted(found.items()):
         if r in attributed:
             continue
         stems = {t for f in files for t in re.sub(r"^\d+[a-z]?-", "", f[:-3]).split("-")}
-        targets = [p for p in panels if stems & set(p.get("modules", ()))]
-        for p in targets:
-            p["apis"] = sorted(set(p["apis"]) | {r})
-        if targets:
-            attributed.add(r)
-    return [{"route": r, "files": sorted(f)} for r, f in sorted(found.items()) if r not in attributed]
+        result.append({"route": r, "files": sorted(files), "module_hint": sorted(stems & all_modules)})
+    return result
 
 
 def extract_page(html: str, file: str, script: str = "") -> dict:
@@ -333,7 +329,7 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
         "",
         "> **Atenção — vínculos heurísticos, a verificar.** `Rotas de API`: literais `/api/...` do "
         "HTML do painel e dos blocos de função de `static/src/*.js` que citam o id do painel "
-        "(ou um id filho `id-...`) ou chamam, num salto, uma função que o cita; rota ainda sem painel vai, em último caso, aos painéis cujo `data-module` aparece no nome do arquivo JS (ex.: `41-automations.js`); célula `—` = nenhuma rota atribuída com segurança (veja "
+        "(ou um id filho `id-...`) ou chamam, num salto, uma função que o cita; célula `—` = nenhuma rota atribuída com segurança (inclui painéis alimentados por dados de `/api/snapshot`; veja "
         "\"Rotas não atribuídas\"). `Spec legado`: specs que citam o id do painel, uma rota "
         "atribuída a ele ou o seu `[data-module=...]` (este último é amplo: vale para todos os "
         "painéis do módulo).",
@@ -359,9 +355,10 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
     out += ["", "## Rotas não atribuídas", "",
             "Rotas `/api` citadas em `static/src/*.js` em blocos que não referenciam nenhum painel "
             "(ou fora dos painéis listados). Nada se perde: precisam de atribuição manual na fase 2.",
-            "", "| Rota | Arquivos JS |", "| --- | --- |"]
+            "", "| Rota | Arquivos JS | Módulo provável (pelo nome do arquivo) |", "| --- | --- | --- |"]
     for u in unassigned or []:
-        out.append(f"| `{_cell(u['route'])}` | {_code_list(u['files'])} |")
+        out.append(f"| `{_cell(u['route'])}` | {_code_list(u['files'])} | "
+                   f"{', '.join(u.get('module_hint', [])) or '—'} |")
     out += [
         "", "## Rotas", "",
         "Auditoria de timestamps (spec §8): `a auditar` até alguém verificar se a resposta traz "
