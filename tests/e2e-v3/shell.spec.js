@@ -1,25 +1,10 @@
 /**
  * CYPHER65 War Room — E2E for the v3 React shell (/v3).
  *
- * No external network: every request goes through one dispatching route.
- * - /api/snapshot is fulfilled from tests/e2e-v3/fixtures (ts set at request
- *   time, so fresh/stale never rot), or answered 500 for the outage case;
- * - Google Fonts (referenced by web/index.html) is aborted;
- * - same-origin /v3/* assets go to the local poller-free Flask server;
- * - anything else is recorded and fails the test in afterEach.
- * Fixture values are test data only.
+ * Network policy, fixtures and the axe helper live in ./support/net.js
+ * (no external network; unexpected requests fail the test).
  */
-import { test as base, expect } from '@playwright/test';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
-
-const require = createRequire(import.meta.url);
-const AXE_SOURCE = readFileSync(require.resolve('axe-core'), 'utf8');
-const FRESH = JSON.parse(readFileSync(new URL('./fixtures/snapshot-fresh.json', import.meta.url), 'utf8'));
-const STALE = JSON.parse(readFileSync(new URL('./fixtures/snapshot-stale.json', import.meta.url), 'utf8'));
-
-/** Idade do caso velho: bem acima de STALE_AFTER_SEC (150 s); "há 15 min" até 960 s. */
-const STALE_AGE_SEC = 900;
+import { cspViolations, expect, seriousAxeViolations, test } from './support/net.js';
 
 /** Os 14 módulos de web/src/nav/registry.ts, na ordem da navegação lateral. */
 const MODULES = [
@@ -39,85 +24,10 @@ const MODULES = [
   { id: 'suporte', label: 'Suporte' },
 ];
 
-const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
-
-function snapshotBody(fixture, ageSec) {
-  const ts = Math.floor(Date.now() / 1000) - ageSec;
-  const body = structuredClone(fixture);
-  delete body._comment;
-  body.ts = ts;
-  if (body.worker) body.worker.lastSubmission = ts - 20;
-  // Formato plano real do backend: cada equipamento traz o próprio ts.
-  for (const device of body.axe_fleet || []) device.ts = ts;
-  return JSON.stringify(body);
-}
-
-const test = base.extend({
-  /** Controle da rede da página (auto: vale para todo teste): modo do snapshot + requisições inesperadas. */
-  net: [async ({ page, baseURL }, use) => {
-    const origin = new URL(baseURL).origin;
-    const state = { mode: 'fresh', snapshotHits: 0, unexpected: [], pageErrors: [] };
-
-    page.on('pageerror', (err) => state.pageErrors.push(String(err)));
-    await page.addInitScript(() => {
-      window.__cspViolations = [];
-      document.addEventListener('securitypolicyviolation', (e) => {
-        window.__cspViolations.push({ directive: e.violatedDirective, blocked: e.blockedURI });
-      });
-    });
-
-    await page.route('**/*', async (route) => {
-      const url = new URL(route.request().url());
-      if (FONT_HOSTS.has(url.hostname)) return route.abort();
-      if (url.origin !== origin) {
-        state.unexpected.push(url.href);
-        return route.abort();
-      }
-      if (url.pathname === '/api/snapshot') {
-        state.snapshotHits += 1;
-        if (state.mode === 'error') {
-          return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"e2e"}' });
-        }
-        const [fixture, age] = state.mode === 'stale' ? [STALE, STALE_AGE_SEC] : [FRESH, 0];
-        return route.fulfill({ status: 200, contentType: 'application/json', body: snapshotBody(fixture, age) });
-      }
-      if (url.pathname.startsWith('/api/')) {
-        state.unexpected.push(url.href);
-        return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
-      }
-      if (url.pathname.startsWith('/v3') || url.pathname === '/favicon.ico') return route.continue();
-      state.unexpected.push(url.href);
-      return route.abort();
-    });
-
-    await use(state);
-
-    expect(state.unexpected, 'requisições fora do permitido').toEqual([]);
-    expect(state.pageErrors, 'erros de JS na página').toEqual([]);
-  }, { auto: true }],
-});
-
 const banner = (page) => page.getByRole('banner');
 const strip = (page) => page.getByRole('region', { name: 'Estado da operação' });
 const moduleNav = (page) => page.getByRole('navigation', { name: 'Módulos' });
 const title = (page, name) => page.getByRole('heading', { level: 1, name, exact: true });
-
-async function cspViolations(page) {
-  return page.evaluate(() => window.__cspViolations);
-}
-
-async function seriousAxeViolations(page) {
-  // CSP script-src 'self' bloqueia <script> injetado; page.evaluate roda pelo
-  // DevTools protocol, fora da CSP, e mantém a política ativa na página.
-  if (!(await page.evaluate(() => typeof window.axe === 'object'))) await page.evaluate(AXE_SOURCE);
-  const report = await page.evaluate(() => window.axe.run(document));
-  // Sanidade: o axe rodou de verdade (inclusive contraste), não um relatório vazio.
-  expect(report.passes.length + report.violations.length).toBeGreaterThan(10);
-  expect([...report.passes, ...report.violations, ...report.incomplete].map((r) => r.id)).toContain('color-contrast');
-  return report.violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map(({ id, impact, help, nodes }) => ({ id, impact, help, targets: nodes.map((n) => n.target.join(' ')) }));
-}
 
 // Projetos escolhem pelos tags (playwright.v3.config.js): @desktop → chromium, @mobile → mobile-chrome.
 test.describe('desktop', { tag: '@desktop' }, () => {

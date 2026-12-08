@@ -1,11 +1,15 @@
+import type { Snapshot } from '../api/types';
 import { formatAge } from '../telemetry/freshness';
 import { formatNumber } from '../ui/format';
 import { Reading } from '../ui/Reading';
-import type { Sourced, StatusModel, Verdict } from './status';
+import { useNowMs } from './clock';
+import { deriveStatus, type MachineReading, type Sourced, type Verdict } from './status';
 
 export interface StatusStripProps {
-  model: StatusModel;
-  nowMs: number;
+  snapshot: Snapshot | undefined;
+  connectionError: boolean;
+  /** Soma da frota local (/api/axe-fleet/health); undefined sem máquinas. */
+  machines?: MachineReading;
 }
 
 const VERDICT_TONE: Record<Verdict, 'ok' | 'warn' | 'down' | 'neutral'> = {
@@ -19,7 +23,10 @@ const VERDICT_TONE: Record<Verdict, 'ok' | 'warn' | 'down' | 'neutral'> = {
   Ocioso: 'warn',
 };
 
-export function StatusStrip({ model, nowMs }: StatusStripProps) {
+export function StatusStrip({ snapshot, connectionError, machines }: StatusStripProps) {
+  // Veredito, temperatura máxima e idade da última share dependem do relógio.
+  const nowMs = useNowMs();
+  const model = deriveStatus(snapshot, nowMs, { connectionError, machines });
   // Cada leitura carrega o horário e a marca de reserva da própria fonte.
   const meta = (r: Sourced<unknown>) => ({
     observedAtSec: r.observedAtSec,

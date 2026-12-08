@@ -91,6 +91,39 @@ function machineReading(m: MachineReading | undefined): Sourced<{ value: string;
   return { value: formatHashrate(m.hs), observedAtSec: m.observedAtSec, forceStale: false };
 }
 
+/**
+ * O worker veio do fallback do poller (worker.stale/_stale). Só o worker: a
+ * faixa usa este critério; o Painel soma pool.stale/_stale à parte (derive.ts).
+ */
+export function workerSourceStale(snap: Snapshot): boolean {
+  const flagged = (v: unknown) => isObject(v) && (v.stale === true || v._stale === true);
+  return flagged(snap.worker);
+}
+
+/**
+ * Contagem de workers informados pela pool, com o motivo quando não há número.
+ * Lista vazia é ambígua: na falha da API de usuário o poller zera all_workers
+ * (services/polling.py:451) e, sem worker anterior, nem marca _stale. Então
+ * vazio vira "—" com motivo, nunca 0. Usado pela faixa e pelo Painel, para que
+ * a mesma tela nunca mostre duas contagens diferentes.
+ */
+export function observedWorkers(snap: Snapshot): { value: number | null; reason: string | null } {
+  const list = snap.all_workers;
+  if (!Array.isArray(list)) {
+    return {
+      value: null,
+      reason: snap.tenant_scope ? 'workers da pool fora do escopo desta conta' : 'a pool não informou a lista de workers',
+    };
+  }
+  if (list.length > 0) return { value: list.length, reason: null };
+  return {
+    value: null,
+    reason: workerSourceStale(snap)
+      ? 'fonte em reserva: a lista vazia não é uma contagem'
+      : 'a pool não listou workers neste snapshot',
+  };
+}
+
 export interface DeriveOptions {
   /** Último poll falhou: o veredito não pode afirmar estado atual, e as leituras viram "última leitura". */
   connectionError?: boolean;
@@ -116,13 +149,7 @@ export function deriveStatus(snap: Snapshot | undefined, nowMs: number, opts: De
   const hs = worker ? toFiniteNumber(worker.hashrate, 0) : null;
   // Mesmo guarda de freshness(): ts no futuro distante ou pré-gênese -> sem idade.
   const lastShareAge = worker ? freshness(toUnixSeconds(worker.lastSubmission), nowMs).ageSec : null;
-  // Na falha da API de usuário o poller reaproveita o worker anterior (_stale) e
-  // all_workers volta vazio (services/polling.py:451,606): 0 seria inventado.
-  const workerCount = Array.isArray(snap.all_workers)
-    ? workerStale && snap.all_workers.length === 0
-      ? null
-      : snap.all_workers.length
-    : null;
+  const workerCount = observedWorkers(snap).value;
 
   const fresh = freshness(snap.ts, nowMs, STALE_AFTER_SEC);
   let verdict: Verdict;

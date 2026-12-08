@@ -35,13 +35,17 @@ services:
     name: cypher65-war-room
     runtime: python
     plan: free            # $0 — persistence via GITHUB_TOKEN remote backup (see above)
-    buildCommand: pip install -r requirements.txt
+    # The v3 UI (/v3) is a Vite build: web/dist is gitignored, so build it
+    # here. Render's native Python runtime ships Node and npm.
+    buildCommand: pip install -r requirements.txt && cd web && npm ci && npm run build
     startCommand: python app.py
     healthCheckPath: /api/healthz
     autoDeploy: true
     envVars:
       - key: PYTHON_VERSION
         value: "3.13"
+      - key: NODE_VERSION
+        value: "20"            # same as CI's v3-web job
       - key: PORT
         value: 8765
       # ── Wallet to monitor (OPTIONAL — do not set a default address).

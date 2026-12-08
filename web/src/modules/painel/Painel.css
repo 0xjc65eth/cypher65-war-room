@@ -1,0 +1,82 @@
+/* Painel: instrumento, não cartões. Linhas finas, números mono com unidade. */
+.painel { display: grid; gap: 20px; min-width: 0; }
+.painel__band { min-width: 0; }
+.painel__heading {
+  margin: 0 0 8px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.painel__readings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+.painel__readings .reading {
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 14px;
+}
+.painel__readings .reading__label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.painel__readings .reading__value { font-size: 1.375rem; margin: 2px 0; overflow-wrap: anywhere; }
+.painel__readings .reading__meta { font-family: var(--font-mono); font-size: 0.75rem; flex-wrap: wrap; gap: 0 8px; }
+.painel__note, .painel__empty, .painel__legacy { margin: 0 0 8px; font-size: 0.8125rem; color: var(--text-muted); max-width: 72ch; }
+.painel__empty { color: var(--text); padding: 10px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.painel__link { color: var(--brand); }
+.painel__link:hover { color: var(--text); }
+
+.wtable { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.8125rem; }
+.wtable__caption { text-align: left; padding: 0 0 6px; font-size: 0.75rem; color: var(--text-muted); }
+.wtable__count { font-family: var(--font-mono); }
+.wtable th, .wtable td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.wtable thead th { border-bottom-color: var(--border-strong); padding: 0; }
+.wtable thead th:nth-child(2) { width: 9.5rem; }
+.wtable thead th:nth-child(3) { width: 7.5rem; }
+.wtable .wtable__num { text-align: right; font-family: var(--font-mono); }
+.wtable__name { font-weight: 500; overflow-wrap: anywhere; }
+.wtable__sort {
+  display: inline-flex;
+  gap: 4px;
+  align-items: baseline;
+  width: 100%;
+  padding: 6px 8px;
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  font: inherit;
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.wtable__num .wtable__sort { justify-content: flex-end; }
+.wtable__sort:hover { color: var(--text); }
+.wtable__sort:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.wtable th[aria-sort] .wtable__sort { color: var(--text); }
+.wtable__arrow { font-size: 0.625rem; min-width: 1ch; }
+.wtable__value { display: block; color: var(--text); }
+.wtable__unit { color: var(--text-muted); }
+.wtable__state { display: block; font-size: 0.6875rem; font-weight: 700; color: var(--text-muted); }
+.wtable__state--stale { color: var(--amber); }
+.wtable__share--old .wtable__value { color: var(--amber); }
+
+@media (max-width: 479px) {
+  .wtable { font-size: 0.75rem; }
+  .wtable th, .wtable td { padding: 6px 4px; }
+  .wtable thead th:nth-child(2) { width: 6.5rem; }
+  .wtable thead th:nth-child(3) { width: 5.5rem; }
+  .wtable__sort { padding: 6px 4px; letter-spacing: 0.02em; }
+}

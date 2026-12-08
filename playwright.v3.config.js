@@ -13,6 +13,8 @@ import { defineConfig } from '@playwright/test';
 import { isCiEnabled } from './tests/e2e/support/ci-policy.js';
 
 const isCI = isCiEnabled();
+/** V3_SHOTS=1 adds the screenshot project (tests/e2e-v3/screenshot.spec.js); off by default. */
+const withShots = process.env.V3_SHOTS === '1';
 const PORT = Number(process.env.V3_E2E_PORT || 8777);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
@@ -62,5 +64,6 @@ export default defineConfig({
       grep: /@mobile/,
       use: { browserName: 'chromium', viewport: { width: 375, height: 812 } },
     },
+    ...(withShots ? [{ name: 'screenshot', grep: /@screenshot/, use: { browserName: 'chromium' } }] : []),
   ],
 });

@@ -2,30 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useActiveAlerts, useFleetHealth } from '../api/fleet';
 import { useSnapshot } from '../api/useSnapshot';
-import { countStates, newestTelemetryTs } from '../mission/model';
+import { countStates } from '../mission/model';
+import { SectionView } from '../modules/sections';
 import { findSection } from '../nav/registry';
 import { CommandPalette } from './CommandPalette';
 import { ModuleNav, type NavBadge } from './ModuleNav';
-import { EnlaceFigure } from '../figures/EnlaceFigure';
-import { MissionControl } from '../mission/MissionControl';
-import { PendingSection } from './PendingSection';
 import { SectionTabs, panelId, tabId } from './SectionTabs';
 import { StatusBar } from './StatusBar';
 import { StatusStrip } from './StatusStrip';
 import { TopBar } from './TopBar';
-import { deriveStatus } from './status';
 import { sessionUsername } from './account';
+import { ClockProvider } from './clock';
+import { useMachines } from './useMachines';
 import './Shell.css';
-
-/** Relógio de 1 s: Reading só recalcula a idade ao renderizar. */
-function useNow(intervalMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
-  }, [intervalMs]);
-  return now;
-}
 
 function isEditable(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
@@ -55,7 +44,6 @@ function NotFound() {
 
 export function Shell() {
   const { moduleId = '', sectionId } = useParams();
-  const nowMs = useNow();
   const { data, error, lastOkAtMs } = useSnapshot();
   const [cmdOpen, setCmdOpen] = useState(false);
   const cmdButtonRef = useRef<HTMLButtonElement>(null);
@@ -76,16 +64,10 @@ export function Shell() {
   }, []);
 
   const found = findSection(moduleId, sectionId);
+  const connectionError = error != null;
   // Mesma query do MissionControl (react-query deduplica): a faixa compara máquinas com a pool.
   const fleet = useFleetHealth();
-  // Sem máquinas na conta, a soma não é uma leitura: 0 H/s seria inventado.
-  const machines = fleet.data?.device_health?.length
-    ? {
-        hs: fleet.data.fleet_stats?.total_hashrate_hs ?? null,
-        observedAtSec: newestTelemetryTs(fleet.data.device_health ?? []),
-      }
-    : undefined;
-  const status = deriveStatus(data, nowMs, { connectionError: error != null, machines });
+  const machines = useMachines();
   const alerts = useActiveAlerts();
   const badges: Record<string, NavBadge> = {};
   const alertCount = alerts.data?.alerts?.length ?? 0;
@@ -98,7 +80,9 @@ export function Shell() {
   }
   const scopeLabel = scopeText(data?.tenant_scope, data != null);
 
+  // O relógio de 1 s fica no ClockProvider: só quem mostra idade redesenha a cada tick.
   return (
+    <ClockProvider>
     <div className="shell">
       <a className="skip-link" href="#conteudo">
         Pular para o conteúdo
@@ -110,13 +94,12 @@ export function Shell() {
         section={found?.section}
         snapshotTs={data?.ts}
         hasData={data != null}
-        connectionError={error != null}
+        connectionError={connectionError}
         lastOkAtMs={lastOkAtMs}
-        nowMs={nowMs}
         onOpenCommand={() => setCmdOpen(true)}
         commandButtonRef={cmdButtonRef}
       />
-      <StatusStrip model={status} nowMs={nowMs} />
+      <StatusStrip snapshot={data} connectionError={connectionError} machines={machines} />
         <main className="main" id="conteudo" tabIndex={-1}>
           {found ? (
             <>
@@ -129,13 +112,7 @@ export function Shell() {
                 aria-labelledby={tabId(found.module.id, found.section.id)}
                 tabIndex={0}
               >
-                {found.module.id === 'equipamentos' && found.section.id === 'telemetria' ? (
-                  <MissionControl nowMs={nowMs} />
-                ) : found.module.id === 'painel' && found.section.id === 'console' ? (
-                  <EnlaceFigure status={status} machines={machines} nowMs={nowMs} />
-                ) : (
-                  <PendingSection module={found.module} section={found.section} />
-                )}
+                <SectionView module={found.module} section={found.section} />
               </div>
             </>
           ) : (
@@ -146,5 +123,6 @@ export function Shell() {
       <StatusBar connected={error == null} hasData={data != null} scopeLabel={scopeLabel} />
       <CommandPalette open={cmdOpen} onClose={closeCommand} />
     </div>
+    </ClockProvider>
   );
 }

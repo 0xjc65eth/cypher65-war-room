@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 import { formatAge, freshness, type FreshState } from '../telemetry/freshness';
 import { GROUP_LABELS, type Module, type Section } from '../nav/registry';
+import { useNowMs } from './clock';
 
 export interface TopBarProps {
   module?: Module;
@@ -9,7 +10,6 @@ export interface TopBarProps {
   hasData: boolean;
   connectionError: boolean;
   lastOkAtMs: number | null;
-  nowMs: number;
   /** Abre a barra de comando (Task 6). Sem handler o botão fica desabilitado. */
   onOpenCommand?: () => void;
   commandButtonRef?: Ref<HTMLButtonElement>;
@@ -21,7 +21,19 @@ const FRESH_TEXT: Record<FreshState, string> = {
   unknown: 'sem horário',
 };
 
-function Connection({ snapshotTs, hasData, connectionError, lastOkAtMs, nowMs }: TopBarProps) {
+/** Relógio UTC: assina o tick de 1 s sozinho. */
+function UtcClock() {
+  const nowMs = useNowMs();
+  return (
+    <span className="topbar__clock">
+      <span className="topbar__k">UTC</span> {new Date(nowMs).toISOString().slice(11, 19)}
+    </span>
+  );
+}
+
+/** Único trecho da barra que mostra idade: só ele assina o relógio de 1 s. */
+function Connection({ snapshotTs, hasData, connectionError, lastOkAtMs }: TopBarProps) {
+  const nowMs = useNowMs();
   if (connectionError) {
     const okAge = lastOkAtMs == null ? null : Math.max(0, Math.floor((nowMs - lastOkAtMs) / 1000));
     return (
@@ -79,9 +91,7 @@ export function TopBar(props: TopBarProps) {
           </svg>
           Buscar seção <kbd>⌘K</kbd>
         </button>
-        <span className="topbar__clock">
-          <span className="topbar__k">UTC</span> {new Date(props.nowMs).toISOString().slice(11, 19)}
-        </span>
+        <UtcClock />
         <Connection {...props} />
       </div>
     </header>
