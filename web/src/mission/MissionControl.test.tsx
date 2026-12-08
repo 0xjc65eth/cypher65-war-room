@@ -122,6 +122,28 @@ describe('MissionControl', () => {
     await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(61));
   });
 
+  it('expired session says so instead of SINAL PERDIDO', async () => {
+    routes['/api/axe-fleet/health'] = { error: 'unauthorized' };
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      String(url).includes('/api/axe-fleet/health')
+        ? new Response('{}', { status: 401 })
+        : new Response(JSON.stringify({ alerts: [] }), { status: 200 }),
+    );
+    renderMC();
+    expect(await screen.findByText(/Sessão expirada ou ausente/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText('SEM AUTORIZAÇÃO')).toBeInTheDocument();
+    expect(screen.queryByText('SINAL PERDIDO')).toBeNull();
+  });
+
+  it('hashrate trace picks its unit from the data (kH/s miner never shows 0.00 TH/s)', async () => {
+    routes['/api/axe-fleet/health'] = health([d('nerdminer', { telemetry: { ts: nowSec - 5, hashrate_hs: 52000 } })]);
+    routes['chart-data'] = { device_id: 'nerdminer', count: 2, series: { ts: [nowSec - 30, nowSec], hashrate_hs: [51000, 52000] } };
+    renderMC();
+    const detail = await screen.findByRole('region', { name: 'Máquina nerdminer' });
+    expect(await within(detail).findByRole('img', { name: /Hashrate: 2 pontos.*último 52\.00 kH\/s/ })).toBeInTheDocument();
+    expect(detail).not.toHaveTextContent('0.00 TH/s');
+  });
+
   it('empty account explains how to add machines', async () => {
     routes['/api/axe-fleet/health'] = health([]);
     renderMC();

@@ -79,3 +79,10 @@ it('formatPower scales W → kW → MW and keeps missing as null', async () => {
   expect(formatPower(12_500_000)).toEqual({ value: '12.50', unit: 'MW' });
   expect(formatPower(null)).toBeNull();
 });
+
+it('hashScale picks the unit from the largest point', async () => {
+  const { hashScale } = await import('./model');
+  expect(hashScale([51000, 52000])).toEqual({ div: 1000, unit: 'kH/s' });
+  expect(hashScale([1.1e12, null])).toEqual({ div: 1e12, unit: 'TH/s' });
+  expect(hashScale(undefined)).toEqual({ div: 1, unit: 'H/s' });
+});

@@ -121,3 +121,21 @@ export function formatPower(w: unknown): { value: string; unit: string } | null 
   if (n >= 1e4) return { value: (n / 1e3).toFixed(1), unit: 'kW' };
   return { value: n.toFixed(0), unit: 'W' };
 }
+
+const HASH_STEPS = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s', 'PH/s', 'EH/s'];
+
+/** Unidade do traço de hashrate pelo maior ponto: um NerdMiner em kH/s nunca vira "0.00 TH/s". */
+export function hashScale(values: unknown[] | undefined): { div: number; unit: string } {
+  let max = 0;
+  for (const v of values ?? []) {
+    const n = toFiniteNumber(v, 0);
+    if (n != null && n > max) max = n;
+  }
+  let i = 0;
+  let div = 1;
+  while (max / div >= 1000 && i < HASH_STEPS.length - 1) {
+    div *= 1000;
+    i++;
+  }
+  return { div, unit: HASH_STEPS[i] };
+}

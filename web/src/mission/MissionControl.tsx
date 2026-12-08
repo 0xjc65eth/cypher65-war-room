@@ -7,6 +7,7 @@ import {
   type FleetAlert,
   type FleetStats,
 } from '../api/fleet';
+import { ApiError } from '../api/client';
 import { formatAge } from '../telemetry/freshness';
 import { formatHashrate, toFiniteNumber, toUnixSeconds } from '../ui/format';
 import { Reading } from '../ui/Reading';
@@ -16,6 +17,7 @@ import {
   deviceName,
   deviceState,
   formatPower,
+  hashScale,
   issueLabels,
   newestTelemetryTs,
   sortBySeverity,
@@ -47,7 +49,10 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
     devices.find((d) => d.id === picked) ?? devices.find((d) => deviceState(d) !== 'nodata') ?? devices[0] ?? null;
 
   const hasFrame = health.data != null;
-  const lost = health.isError;
+  // 401/403 = sessão expirada ou ausente: não é falha de enlace, é preciso entrar de novo.
+  const authFailed =
+    health.error instanceof ApiError && (health.error.status === 401 || health.error.status === 403);
+  const lost = health.isError && !authFailed;
   const frameAgeSec = health.dataUpdatedAt ? Math.max(0, (nowMs - health.dataUpdatedAt) / 1000) : null;
 
   return (
@@ -56,11 +61,13 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
         <span className="mc-signal__clock">
           <span className="mc-k">UTC</span> {utcClock(nowMs)}
         </span>
-        <span className={`mc-signal__link mc-signal__link--${lost ? 'down' : hasFrame ? 'ok' : 'wait'}`}>
-          {lost ? 'SINAL PERDIDO' : hasFrame ? 'SINAL ADQUIRIDO' : 'AGUARDANDO PRIMEIRO QUADRO'}
+        <span className={`mc-signal__link mc-signal__link--${lost || authFailed ? 'down' : hasFrame ? 'ok' : 'wait'}`}>
+          {authFailed ? 'SEM AUTORIZAÇÃO' : lost ? 'SINAL PERDIDO' : hasFrame ? 'SINAL ADQUIRIDO' : 'AGUARDANDO PRIMEIRO QUADRO'}
         </span>
         <span className="mc-signal__meta">
-          {hasFrame
+          {authFailed
+            ? 'a API recusou a sessão'
+            : hasFrame
             ? `${lost ? 'última leitura · ' : ''}quadro ${formatAge(frameAgeSec)} · ${devices.length} ${
                 devices.length === 1 ? 'canal' : 'canais'
               }`
@@ -70,7 +77,11 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
         </span>
       </header>
 
-      {hasFrame ? (
+      {authFailed ? (
+        <p className="mc-empty" role="alert">
+          Sessão expirada ou ausente: entre de novo pelo <a href="/">painel atual</a> e volte a esta página.
+        </p>
+      ) : hasFrame ? (
         devices.length === 0 ? (
           <p className="mc-empty">
             Nenhuma máquina nesta conta. Instale o agente local na sua rede para que as máquinas apareçam aqui.
@@ -276,6 +287,7 @@ function DeviceDetail({ device, nowMs }: { device: DeviceHealth; nowMs: number }
   const ts = series?.ts ?? [];
   const lastTs = ts.length ? toUnixSeconds(ts[ts.length - 1]) : null;
   const issues = issueLabels(device);
+  const hs = hashScale(series?.hashrate_hs);
   return (
     <section className="mc-panel" aria-label={`Máquina ${deviceName(device)}`}>
       <h2 className="mc-h">
@@ -294,10 +306,10 @@ function DeviceDetail({ device, nowMs }: { device: DeviceHealth; nowMs: number }
         <>
           <Trace
             label="Hashrate"
-            unit="TH/s"
+            unit={hs.unit}
             ts={ts}
             values={series?.hashrate_hs}
-            scale={(v) => v / 1e12}
+            scale={(v) => v / hs.div}
             digits={2}
           />
           <Trace label="Temperatura ASIC" unit="°C" ts={ts} values={series?.temperature} />
