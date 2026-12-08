@@ -44,7 +44,8 @@ function Connection({ snapshotTs, hasData, connectionError, lastOkAtMs, nowMs }:
   const { state, ageSec } = freshness(snapshotTs, nowMs);
   return (
     <div className={`conn conn--${state}`}>
-      {state === 'live' ? <span className="conn__dot" aria-hidden="true" /> : null}
+      {/* key no ts: o anel pulsa uma vez a cada snapshot novo, em vez de girar sem parar. */}
+      {state === 'live' ? <span className="conn__dot" key={String(snapshotTs)} aria-hidden="true" /> : null}
       <span className="conn__state">{FRESH_TEXT[state]}</span>
       <span className="conn__meta">snapshot {formatAge(ageSec)}</span>
     </div>

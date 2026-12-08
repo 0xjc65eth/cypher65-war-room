@@ -1,4 +1,5 @@
 import { formatAge } from '../telemetry/freshness';
+import { formatNumber } from '../ui/format';
 import { Reading } from '../ui/Reading';
 import type { Sourced, StatusModel, Verdict } from './status';
 
@@ -12,6 +13,7 @@ const VERDICT_TONE: Record<Verdict, 'ok' | 'warn' | 'down' | 'neutral'> = {
   'Aguardando dados': 'neutral',
   'Dados desatualizados': 'warn',
   'Sem worker na pool': 'warn',
+  'Máquinas minerando · pool sem worker': 'warn',
   'Hashrate não informado': 'warn',
   Minerando: 'ok',
   Ocioso: 'warn',
@@ -25,19 +27,31 @@ export function StatusStrip({ model, nowMs }: StatusStripProps) {
     lastKnown: model.lastKnown,
     nowMs,
   });
-  const { hashrate, workers, maxTempC, lastShareAgeSec } = model;
+  const { machineHashrate, hashrate, workers, maxTempC, lastShareAgeSec } = model;
   return (
     <section className="strip" aria-label="Estado da operação">
       <div className={`strip__verdict strip__verdict--${VERDICT_TONE[model.verdict]}`}>
         <div className="strip__label">Veredito</div>
         <div className="strip__verdict-text">{model.verdict}</div>
       </div>
-      <Reading label="Hashrate" value={hashrate.value?.value ?? null} unit={hashrate.value?.unit} {...meta(hashrate)} />
+      {/* Duas fontes lado a lado, como no protótipo D: o que as máquinas medem e o que a pool vê. */}
+      <Reading
+        label="Hashrate das máquinas"
+        value={machineHashrate.value?.value ?? null}
+        unit={machineHashrate.value?.unit}
+        {...meta(machineHashrate)}
+      />
+      <Reading
+        label="Visto pela pool"
+        value={hashrate.value?.value ?? null}
+        unit={hashrate.value?.unit}
+        {...meta(hashrate)}
+      />
       {/* all_workers inclui workers ociosos: o rótulo não afirma "ativos". */}
       <Reading label="Workers" value={workers.value == null ? null : String(workers.value)} {...meta(workers)} />
       <Reading
         label="Temperatura máxima"
-        value={maxTempC.value == null ? null : maxTempC.value.toFixed(1)}
+        value={maxTempC.value == null ? null : formatNumber(maxTempC.value, 1)}
         unit="°C"
         {...meta(maxTempC)}
       />

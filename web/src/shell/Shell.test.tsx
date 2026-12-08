@@ -8,6 +8,11 @@ import { ApiError } from '../api/client';
 import type { Snapshot } from '../api/types';
 
 vi.mock('../api/useSnapshot', () => ({ POLL_MS: 15000, useSnapshot: vi.fn() }));
+vi.mock('../api/fleet', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../api/fleet')>();
+  const idle = { data: undefined, isError: false, error: null, dataUpdatedAt: 0 };
+  return { ...real, useFleetHealth: vi.fn(() => idle), useActiveAlerts: vi.fn(() => idle) };
+});
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 
@@ -108,7 +113,7 @@ describe('Shell', () => {
     expect(within(bar).getByText(/sem conexão/)).toBeInTheDocument();
     expect(within(bar).getByText(/há 2 min/)).toBeInTheDocument();
     const strip = screen.getByRole('region', { name: 'Estado da operação' });
-    expect(within(strip).getByText('1.20')).toBeInTheDocument();
+    expect(within(strip).getByText('1,20')).toBeInTheDocument();
     expect(within(strip).getByText('TH/s')).toBeInTheDocument();
   });
 
@@ -118,7 +123,7 @@ describe('Shell', () => {
     const strip = screen.getByRole('region', { name: 'Estado da operação' });
     expect(within(strip).getByText('Sem conexão')).toBeInTheDocument();
     expect(within(strip).queryByText('Minerando')).toBeNull();
-    expect(within(strip).getByText('1.20')).toBeInTheDocument();
+    expect(within(strip).getByText('1,20')).toBeInTheDocument();
     expect(within(strip).getByText('TH/s')).toBeInTheDocument();
     expect(within(strip).getByText('há 30 s')).toBeInTheDocument();
     expect(within(strip).queryByText('ao vivo')).toBeNull();
@@ -139,7 +144,7 @@ describe('Shell', () => {
     expect(within(strip).getAllByText('desatualizado')).toHaveLength(3);
     // a temperatura vem de outra fonte (o push do equipamento), que está em dia
     expect(within(strip).getAllByText('ao vivo')).toHaveLength(1);
-    expect(within(strip).getByText('61.5')).toBeInTheDocument();
+    expect(within(strip).getByText('61,5')).toBeInTheDocument();
   });
 
   it('a device that stopped pushing days ago never shows as the live max temperature', () => {
@@ -149,8 +154,9 @@ describe('Shell', () => {
     });
     renderAt('/v3/painel');
     const strip = screen.getByRole('region', { name: 'Estado da operação' });
-    expect(within(strip).queryByText('95.0')).toBeNull();
-    expect(within(strip).getByText('sem valor')).toBeInTheDocument();
+    expect(within(strip).queryByText('95,0')).toBeNull();
+    // Temperatura sem valor; a outra é o hashrate das máquinas, sem frota carregada.
+    expect(within(strip).getAllByText('sem valor')).toHaveLength(2);
   });
 
   it('fills the status strip from the snapshot', () => {
@@ -158,7 +164,7 @@ describe('Shell', () => {
     const strip = screen.getByRole('region', { name: 'Estado da operação' });
     expect(within(strip).getByText('Minerando')).toBeInTheDocument();
     expect(within(strip).getByText('2')).toBeInTheDocument();
-    expect(within(strip).getByText('72.0')).toBeInTheDocument();
+    expect(within(strip).getByText('72,0')).toBeInTheDocument();
     expect(within(strip).getByText('há 30 s')).toBeInTheDocument();
     expect(within(strip).getByText('Workers')).toBeInTheDocument();
     expect(within(strip).queryByText('Workers ativos')).toBeNull();
@@ -174,9 +180,9 @@ describe('Shell', () => {
     renderAt('/v3/painel');
     const strip = screen.getByRole('region', { name: 'Estado da operação' });
     expect(within(strip).getByText('Sem worker na pool')).toBeInTheDocument();
-    expect(within(strip).getAllByText('—')).toHaveLength(4);
+    expect(within(strip).getAllByText('—')).toHaveLength(5);
     expect(within(strip).queryByText('ao vivo')).toBeNull();
-    expect(within(strip).getAllByText('sem valor')).toHaveLength(4);
+    expect(within(strip).getAllByText('sem valor')).toHaveLength(5);
   });
 
   it('says "Aguardando dados" before the first snapshot', () => {

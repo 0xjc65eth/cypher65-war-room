@@ -37,6 +37,12 @@
 }
 .modnav__link:hover { background: var(--surface-2); color: var(--text); }
 .modnav__link[aria-current='page'] { background: var(--surface-2); color: var(--text); box-shadow: inset 2px 0 var(--brand); }
+.modnav__badge {
+  margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px;
+  font: 700 0.6875rem/18px var(--font-mono); text-align: center; font-variant-numeric: tabular-nums;
+}
+.modnav__badge--warn { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+.modnav__badge--down { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
 
 /* ── Barra superior ─────────────────────────────────────────── */
 .topbar {
@@ -69,7 +75,7 @@
 .conn--unknown .conn__state { color: var(--text-muted); }
 .conn--down .conn__state { color: var(--red); }
 .conn__dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
-.conn__dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--green); animation: conn-ring 2s ease-out infinite; }
+.conn__dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--green); opacity: 0; animation: conn-ring 1.2s cubic-bezier(0.23, 1, 0.32, 1) 1; }
 @keyframes conn-ring { from { transform: scale(0.4); opacity: 0.9; } to { transform: scale(1.7); opacity: 0; } }
 
 /* ── Faixa de status ────────────────────────────────────────── */

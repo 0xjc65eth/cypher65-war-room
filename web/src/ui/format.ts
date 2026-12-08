@@ -9,6 +9,18 @@ export function toFiniteNumber(value: unknown, min = -Infinity, max = Infinity):
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
 
+const NUMBER_FORMATS = new Map<number, Intl.NumberFormat>();
+
+/** Número em pt-BR com casas fixas ("4,80", "1.276,0"): a interface é em português. */
+export function formatNumber(n: number, digits: number): string {
+  let f = NUMBER_FORMATS.get(digits);
+  if (!f) {
+    f = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    NUMBER_FORMATS.set(digits, f);
+  }
+  return f.format(n);
+}
+
 const HASH_UNITS = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s', 'PH/s', 'EH/s'];
 
 /** H/s -> { value, unit } em passos de 1000 (mesma regra de fmt.hashrate). */
@@ -21,7 +33,7 @@ export function formatHashrate(hs: unknown): { value: string; unit: string } | n
     x /= 1000;
     i++;
   }
-  return { value: x.toFixed(x >= 100 ? 1 : 2), unit: HASH_UNITS[i] };
+  return { value: formatNumber(x, x >= 100 ? 1 : 2), unit: HASH_UNITS[i] };
 }
 
 /** Timestamp unix em segundos (aceita ms acima de 1e11). <=0 ou inválido -> null. */

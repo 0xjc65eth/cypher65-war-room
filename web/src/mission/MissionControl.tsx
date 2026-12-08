@@ -10,7 +10,7 @@ import {
 import { ApiError } from '../api/client';
 import { STALE_AFTER_SEC, formatAge } from '../telemetry/freshness';
 import { ALERTS_LIMIT, useAlertList } from '../alerts/api';
-import { formatHashrate, toFiniteNumber, toUnixSeconds } from '../ui/format';
+import { formatHashrate, formatNumber, toFiniteNumber, toUnixSeconds } from '../ui/format';
 import { Reading } from '../ui/Reading';
 import {
   STATE_LABEL,
@@ -103,7 +103,7 @@ function onCellsKey(e: KeyboardEvent<HTMLDivElement>) {
 
 const num = (v: unknown, digits = 1): string | null => {
   const n = toFiniteNumber(v);
-  return n == null ? null : n.toFixed(digits);
+  return n == null ? null : formatNumber(n, digits);
 };
 
 export function MissionControl({ nowMs }: { nowMs: number }) {
