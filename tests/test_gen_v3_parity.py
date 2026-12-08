@@ -410,3 +410,29 @@ def test_every_modal_overlay_with_id_in_dashboard_has_a_modal_row():
     _regs, panels, _md = _real_rows()
     modals = sorted(p["id"] for p in panels if p["kind"] == "modal")
     assert modals == expected
+
+
+def test_v3_status_overrides_only_listed_rows():
+    """Status v3 sai de V3_STATUS (id da linha -> feito/testado); o resto segue falta."""
+    assert set(gen.V3_STATUS.values()) <= {"feito", "testado"}
+    panels = _panels()
+    target = next(p for p in panels if p["id"])
+    original = dict(gen.V3_STATUS)
+    try:
+        gen.V3_STATUS.clear()
+        gen.V3_STATUS[target["id"]] = "feito"
+        md = gen.render_markdown(panels, [], [], [])
+    finally:
+        gen.V3_STATUS.clear()
+        gen.V3_STATUS.update(original)
+    rows = [ln for ln in md.splitlines() if ln.startswith("| ") and f"dashboard.html#{target['id']}`" in ln]
+    assert len(rows) == 1 and rows[0].endswith("| feito |")
+    others = [ln for ln in md.splitlines() if ln.startswith("| ") and ln.endswith(" |") and "dashboard.html" in ln
+              and f"dashboard.html#{target['id']}`" not in ln]
+    assert others and all(ln.endswith("| falta |") for ln in others)
+
+
+def test_operation_console_is_feito_in_v3_status():
+    # Fase 2, fatia 1: console do Painel (visão pela pool, somente leitura) com
+    # tests/e2e-v3/painel.spec.js. "testado" fica para a revisão humana.
+    assert gen.V3_STATUS.get("operation-console") == "feito"

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useSnapshot } from '../api/useSnapshot';
+import { SectionView } from '../modules/sections';
 import { findSection } from '../nav/registry';
 import { CommandPalette } from './CommandPalette';
 import { ModuleNav } from './ModuleNav';
-import { PendingSection } from './PendingSection';
 import { SectionTabs, panelId, tabId } from './SectionTabs';
 import { StatusStrip } from './StatusStrip';
 import { TopBar } from './TopBar';
@@ -82,7 +82,7 @@ export function Shell() {
                   aria-labelledby={tabId(found.module.id, found.section.id)}
                   tabIndex={0}
                 >
-                  <PendingSection module={found.module} section={found.section} />
+                  <SectionView module={found.module} section={found.section} />
                 </div>
               </>
             ) : (

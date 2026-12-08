@@ -121,8 +121,11 @@ describe('deriveStatus readings', () => {
     expect(deriveStatus(base({ worker: { lastSubmission: NOW_S + 3600 } }), NOW_MS).lastShareAgeSec.value).toBeNull();
     expect(deriveStatus(base({ worker: {} }), NOW_MS).lastShareAgeSec.value).toBeNull();
   });
-  it('counts workers only when the list exists', () => {
-    expect(deriveStatus(base({ all_workers: [] }), NOW_MS).workers.value).toBe(0);
+  it('counts workers only when the list exists and is not empty', () => {
+    // Lista vazia é ambígua (falha da API de usuário sem worker anterior também
+    // a esvazia): "—", nunca 0 — mesma regra do Painel (observedWorkers).
+    expect(deriveStatus(base({ all_workers: [] }), NOW_MS).workers.value).toBeNull();
+    expect(deriveStatus(base({ all_workers: [{}] }), NOW_MS).workers.value).toBe(1);
     expect(deriveStatus(base(), NOW_MS).workers.value).toBeNull();
   });
   it('worker-sourced readings carry the snapshot ts and are not forced stale on a healthy poll', () => {
