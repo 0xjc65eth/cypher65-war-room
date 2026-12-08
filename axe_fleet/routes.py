@@ -1107,10 +1107,17 @@ def _require_local_or_session(f):
 
     @wraps(f)
     def wrapper(*args, **kwargs):
+        from config import is_cloud_deploy
+        from services.tenant import is_local_operator
+
         remote = request.remote_addr or ""
-        is_local = (
-            remote in ("127.0.0.1", "::1", "localhost")
-            or remote == request.host.split(":")[0]
+        proxied = bool(
+            request.headers.get("X-Forwarded-For") or request.headers.get("Forwarded")
+        )
+        # Behind Render's proxy every visitor is loopback: proxied or cloud
+        # traffic is never "local", whatever remote_addr says.
+        is_local = is_local_operator() or (
+            remote == request.host.split(":")[0] and not proxied and not is_cloud_deploy()
         )
 
         # Open self-host mode is deliberately local-only. A raw arbitrary
@@ -4087,8 +4094,9 @@ def _require_agent(f):
 
 @agent_bp.route("/token", methods=["POST"])
 @require_tenant
-@_role_required("member")
+# Identity first: on a cloud host the refusal must name the missing credential.
 @_require_caller_identity_on_cloud("member")
+@_role_required("member")
 def agent_issue_token(tenant_id: str = ""):
     """Mint a long-lived agent token for the caller's tenant.
 
@@ -4128,8 +4136,9 @@ def agent_issue_token(tenant_id: str = ""):
 
 @agent_bp.route("/tokens/revoke", methods=["POST"])
 @require_tenant
-@_role_required("admin")
+# Identity first: on a cloud host the refusal must name the missing credential.
 @_require_caller_identity_on_cloud("admin")
+@_role_required("admin")
 def agent_revoke_tokens(tenant_id: str = ""):
     """Revoga TODOS os tokens de agente do tenant do chamador (Issue #582).
 

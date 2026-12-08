@@ -12,6 +12,7 @@ from unittest.mock import patch, MagicMock
 import pytest
 
 import app as _app_module
+from tests.cloud_operator import act_as_cloud_operator
 
 app = _app_module.app
 
@@ -1320,6 +1321,7 @@ class TestCloudDeployGuards:
         """Cloud + private LAN IP → 202 queued for the local agent. The
         Render process never probes RFC1918 and never creates a dead card."""
         monkeypatch.setenv("RENDER", "true")
+        act_as_cloud_operator(client, monkeypatch)
         mock_registry.enqueue_agent_command.return_value = {
             "id": "cmd1",
             "command": "probe",
@@ -1343,6 +1345,7 @@ class TestCloudDeployGuards:
         from the cloud). NOTE: use a truly global IP — documentation ranges
         like 203.0.113.x count as is_private in Python's ipaddress."""
         monkeypatch.setenv("RENDER", "true")
+        act_as_cloud_operator(client, monkeypatch)
         try:
             with patch("axe_fleet.routes._registry", mock_registry), patch(
                 "axe_fleet.routes._can_add_worker", return_value=True

@@ -209,6 +209,17 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", os.urandom(32).hex())
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 
+# Cloud only: Render's edge proxy is the peer of every request, so without
+# this every user shares one remote_addr and one rate-limit bucket. Trust only
+# the hop(s) the platform appends (PROXY_FIX_X_FOR, default 1). Never on a
+# self-host, where a client could forge X-Forwarded-For.
+if is_cloud_deploy():
+    from werkzeug.middleware.proxy_fix import ProxyFix
+
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app, x_for=int(os.environ.get("PROXY_FIX_X_FOR", "1") or 1), x_proto=1
+    )
+
 
 # CFO quick-win: gzip/brotli compression of JSON/HTML responses. Transparent
 # to routes (flask-compress wraps the response) — smaller snapshot/history
@@ -728,9 +739,8 @@ def add_security_headers(response):
         "Permissions-Policy",
         "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=()",
     )
-    # HSTS only when the deployment is HTTPS. No ProxyFix is configured, so on
-    # Render request.is_secure is False even though TLS terminates at the edge;
-    # is_cloud_deploy() covers that. The plain-HTTP LAN self-host never gets an
+    # HSTS only when the deployment is HTTPS. On cloud deploys ProxyFix reads
+    # X-Forwarded-Proto, and is_cloud_deploy() still covers a missing header. The plain-HTTP LAN self-host never gets an
     # HSTS pin. Conservative: no includeSubDomains, no preload.
     if request.is_secure or is_cloud_deploy():
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")

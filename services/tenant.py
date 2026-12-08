@@ -348,27 +348,45 @@ def registered_users_exist() -> bool:
 
 
 def auth_enforced() -> bool:
-    """Roles are checked: keys are configured, or accounts exist.
+    """Roles are checked: keys are configured, accounts exist, or cloud deploy.
 
-    Open mode (operator implicitly admin) only lasts while nobody has an
-    account: after the first registration, a remote visitor without login is
-    no longer the operator.
+    Open mode (operator implicitly admin) only lasts on a self-host while
+    nobody has an account. A cloud deploy is multi-user from its first
+    request, so it never runs in open mode.
     """
-    return auth_configured() or registered_users_exist()
+    from config import is_cloud_deploy
+
+    return auth_configured() or is_cloud_deploy() or registered_users_exist()
 
 
-def _remote_anonymous_locked() -> bool:
-    """A non-loopback request on a server where roles are enforced.
+def is_local_operator() -> bool:
+    """The request comes from a shell on this machine, not through a proxy.
 
-    Loopback stays the operator (documented local-shell behaviour). Behind a
-    reverse proxy on the same host every visitor arrives as loopback, so such
-    a deployment must configure ProxyFix or API_KEY.
+    Loopback alone is not enough: behind Render (or any reverse proxy on the
+    same host) every visitor arrives as 127.0.0.1. A forwarding header or a
+    cloud deploy means the caller is remote, the same rule as the admin gate
+    in routes/admin_routes.py.
     """
     try:
         remote = request.remote_addr or ""
+        proxied = bool(
+            (request.headers.get("X-Forwarded-For") or "").strip()
+            or (request.headers.get("Forwarded") or "").strip()
+        )
     except RuntimeError:
         return False
-    return remote not in _LOOPBACK and auth_enforced()
+    from config import is_cloud_deploy
+
+    return remote in _LOOPBACK and not proxied and not is_cloud_deploy()
+
+
+def _remote_anonymous_locked() -> bool:
+    """A caller other than the local operator on a server that enforces roles."""
+    try:
+        request.remote_addr
+    except RuntimeError:
+        return False
+    return not is_local_operator() and auth_enforced()
 
 
 def auth_configured() -> bool:
@@ -430,12 +448,8 @@ def get_current_role() -> str:
     # Localhost is the deployment operator by definition (dev + VPS shell) —
     # keep the documented "localhost always allowed" behavior even when auth
     # is configured, so a tokenless local curl never 403s on write endpoints.
-    try:
-        remote = request.remote_addr or ""
-        if remote in _LOOPBACK:
-            return "admin"
-    except RuntimeError:
-        pass
+    if is_local_operator():
+        return "admin"
     if not auth_enforced():
         return "admin"  # open self-host mode, nobody registered yet
     # Anonymous remote caller with auth configured → NO role (priority 0,
@@ -617,7 +631,9 @@ def authenticate_user(
 
         conn = _db_conn()
         c = conn.cursor()
-        if tenant_id and tenant_id != "default":
+        # A caller without login resolves to the empty anonymous tenant: the
+        # username decides the account, exactly as in open mode.
+        if tenant_id and tenant_id not in ("default", ANONYMOUS_TENANT):
             c.execute(
                 "SELECT id, tenant_id, username, password_hash, role FROM users "
                 "WHERE tenant_id=? AND username=? LIMIT 1",

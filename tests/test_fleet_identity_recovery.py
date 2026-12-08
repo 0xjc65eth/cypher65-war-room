@@ -12,6 +12,7 @@ from axe_fleet.registry import (
     normalize_device_mac,
 )
 from axe_fleet.routes import axe_fleet_bp
+from tests.cloud_operator import act_as_cloud_operator
 
 
 @pytest.mark.parametrize(
@@ -204,7 +205,6 @@ def test_manual_add_new_ip_cannot_restore_removed_mac(registry):
 
 
 def test_cloud_add_removed_device_does_not_queue_or_restore(registry, monkeypatch):
-    monkeypatch.delenv("API_KEY", raising=False)
     monkeypatch.delenv("TENANT_API_KEYS", raising=False)
     device = tombstone(registry)
     before = snapshot(registry)
@@ -214,7 +214,7 @@ def test_cloud_add_removed_device_does_not_queue_or_restore(registry, monkeypatc
     with patch("axe_fleet.routes._registry", registry), patch(
         "config.is_cloud_deploy", return_value=True
     ), patch("axe_fleet.registry.AxeOSConnector") as connector:
-        response = app.test_client().post(
+        response = act_as_cloud_operator(app.test_client(), monkeypatch).post(
             "/api/axe-fleet/devices", json={"ip_address": device["ip_address"]}
         )
     assert response.status_code == 409
