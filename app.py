@@ -1889,6 +1889,7 @@ _safety_engine = SafetyEngine()
 
 # ── Milestone 9: Alert & Automation engines ──────────────────────────────────
 from core.alerts.alert_engine import AlertEngine
+from core.alerts.fleet_alerts import FleetAlertEvaluator, resolve_cleared_fleet_alerts
 from core.alerts.automation_engine import AutomationEngine
 from services.push_notifier import notify_alert, send_webhook_for_alert
 
@@ -3369,6 +3370,39 @@ def poll_once():
         _poll_start_ts = 0.0
 
 
+_fleet_alert_evaluator = FleetAlertEvaluator()
+
+
+def _evaluate_fleet_alerts() -> list:
+    """Model-aware alerts for every tenant's fleet (agent or server polled).
+
+    Alerts are persisted per device tenant. Push/webhook/in-memory feeds are
+    the operator's own channels, so only the default tenant's alerts go there
+    (a SaaS tenant's machine must never notify the operator's webhook).
+    """
+    try:
+        if not _axe_registry:
+            return []
+        devices = _axe_registry.list_devices(with_telemetry=True)
+        alerts, cleared = _fleet_alert_evaluator.evaluate(devices)
+        if alerts:
+            _alert_engine.persist(alerts)
+            own = [a for a in alerts if (a.tenant_id or "default") == "default"]
+            if own:
+                _alert_engine.dispatch_push(own)
+                _alert_engine.dispatch_webhook(own)
+                for _a in own[:10]:
+                    memory_critical_alerts.append(
+                        _make_memory_alert(_a.ts, _a.severity, _a.category, _a.message)
+                    )
+        if cleared:
+            resolve_cleared_fleet_alerts(DB_PATH, cleared)
+        return alerts
+    except Exception as e:
+        log.warning("[fleet_alerts] error: %s", e)
+        return []
+
+
 def _poll_axe_fleet(ts: int) -> None:
     """Server-side poll of non-agent-managed fleet devices.
 
@@ -4423,6 +4457,8 @@ def _do_poll():
             log.warning("[auto-pilot] autonomous pass error: %s", e)
     except Exception as e:
         log.warning("[alert_automation] error: %s", e)
+
+    _evaluate_fleet_alerts()
 
     latest_snapshot = {
         "ts": ts,
