@@ -4,6 +4,7 @@ import { useSnapshot } from '../api/useSnapshot';
 import { findSection } from '../nav/registry';
 import { CommandPalette } from './CommandPalette';
 import { ModuleNav } from './ModuleNav';
+import { MissionControl } from '../mission/MissionControl';
 import { PendingSection } from './PendingSection';
 import { SectionTabs, panelId, tabId } from './SectionTabs';
 import { StatusStrip } from './StatusStrip';
@@ -91,7 +92,11 @@ export function Shell() {
                 aria-labelledby={tabId(found.module.id, found.section.id)}
                 tabIndex={0}
               >
-                <PendingSection module={found.module} section={found.section} />
+                {found.module.id === 'equipamentos' && found.section.id === 'telemetria' ? (
+                  <MissionControl nowMs={nowMs} />
+                ) : (
+                  <PendingSection module={found.module} section={found.section} />
+                )}
               </div>
             </>
           ) : (
