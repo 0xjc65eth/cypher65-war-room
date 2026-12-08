@@ -904,6 +904,41 @@ def device_chart_data(device_id: str, tenant_id: str = ""):
 # ── Per-device health score endpoint ─────────────────────────────────────
 
 
+def _device_issues(device: dict, status: str, tel: dict) -> list:
+    """Active issues shared by the per-device health and the fleet summary.
+    Temperature uses the same per-family limits as the fleet alerts."""
+    from core.alerts.fleet_alerts import THERMAL_LIMITS, fleet_family
+
+    issues = []
+    if status == "OFFLINE":
+        issues.append("device_offline")
+    elif status == "WARNING":
+        issues.append("device_warning")
+    elif status == "STALE":
+        issues.append("telemetry_stale")
+    if tel:
+        limits = THERMAL_LIMITS[fleet_family(device)]
+        temp = tel.get("temperature")
+        if isinstance(temp, (int, float)) and not isinstance(temp, bool):
+            if temp > limits["temperature"][0]:
+                issues.append("high_temperature")
+        vr = tel.get("temp_vreg", tel.get("vr_temp"))
+        if (
+            "vr_temperature" in limits
+            and isinstance(vr, (int, float))
+            and not isinstance(vr, bool)
+            and vr > limits["vr_temperature"][0]
+        ):
+            issues.append("high_vr_temperature")
+        hw_pct = tel.get("hw_error_pct")
+        if isinstance(hw_pct, (int, float)) and not isinstance(hw_pct, bool) and hw_pct >= 5:
+            issues.append("high_hw_error_rate")
+        hr = _nonnegative_finite_int(tel.get("hashrate_hs"))
+        if hr == 0 and status != "PAUSED":
+            issues.append("zero_hashrate")
+    return issues
+
+
 @axe_fleet_bp.route("/devices/<device_id>/health", methods=["GET"])
 @require_tenant
 @_role_required("viewer")
@@ -925,22 +960,7 @@ def device_health(device_id: str, tenant_id: str = ""):
     tel = _latest_telemetry(tel_raw)
     health_score = infer_health_score(tel) if tel else 0
 
-    # Build active issues
-    issues = []
-    if device.get("status") == "OFFLINE":
-        issues.append("device_offline")
-    elif device.get("status") == "WARNING":
-        issues.append("device_warning")
-    if tel:
-        temp = tel.get("temperature")
-        if temp is not None and temp >= 80:
-            issues.append("high_temperature")
-        hw_pct = tel.get("hw_error_pct", 0)
-        if hw_pct >= 5:
-            issues.append("high_hw_error_rate")
-        hr = _nonnegative_finite_int(tel.get("hashrate_hs"))
-        if hr == 0:
-            issues.append("zero_hashrate")
+    issues = _device_issues(device, device.get("status", "OFFLINE"), tel)
 
     return jsonify(
         {
@@ -1577,8 +1597,14 @@ def fleet_summary(tenant_id: str = ""):
     offline = total - online - warning
     from .models import infer_health_score
 
+    from .models import derived_efficiency_jth
+
     now = int(time.time())
     total_hr = 0
+    total_power = 0.0
+    power_devices = 0
+    eff_power = 0.0
+    eff_th = 0.0
     enriched_devices = []
     for d in devices:
         # list_devices(with_telemetry=True) already selected the latest
@@ -1592,6 +1618,20 @@ def fleet_summary(tenant_id: str = ""):
         reachable = status == "WARNING" or device_status_is_online(status)
         current_hr = reported_hr if reachable else 0
         total_hr += current_hr
+        watts = p.get("power_watts")
+        has_watts = (
+            isinstance(watts, (int, float))
+            and not isinstance(watts, bool)
+            and watts == watts
+            and 0 < watts < float("inf")
+        )
+        if reachable and has_watts:
+            total_power += float(watts)
+            power_devices += 1
+            if current_hr > 0:
+                eff_power += float(watts)
+                eff_th += current_hr / 1e12
+        efficiency, efficiency_calc = derived_efficiency_jth(p)
         # Reachability latency (PING) — only probed for reachable statuses so
         # the endpoint never blocks on dead IPs (mirrors fleet_health).
         latency_ms = None
@@ -1630,7 +1670,8 @@ def fleet_summary(tenant_id: str = ""):
             "fan_speed": p.get("fan_speed"),
             "fan_rpm": p.get("fan_rpm"),
             "power_watts": p.get("power_watts"),
-            "efficiency_jth": p.get("efficiency_jth"),
+            "efficiency_jth": efficiency,
+            "efficiency_calc": efficiency_calc,
             "shares_accepted": p.get("shares_accepted"),
             "shares_rejected": p.get("shares_rejected"),
             "shares_stale": p.get("shares_stale"),
@@ -1664,16 +1705,14 @@ def fleet_summary(tenant_id: str = ""):
                 max(0, now - telemetry_ts) if telemetry_ts is not None else None
             ),
         }
-        # Compute health score from model (import outside loop)
-        try:
-            health = infer_health_score(enriched["_telemetry"])
-            enriched["_health"] = {
-                "score": health.get("score", 50),
-                "label": health.get("label", "unknown"),
-                "issues": health.get("issues", []),
-            }
-        except Exception:
-            enriched["_health"] = {"score": 50, "label": "unknown", "issues": []}
+        # Same score and issues as /devices/<id>/health (infer_health_score
+        # returns an int; reading it as a dict used to force "unknown/50").
+        score = infer_health_score(p) if p else 0
+        enriched["_health"] = {
+            "score": score,
+            "label": _health_label(score) if p else "unknown",
+            "issues": _device_issues(d, status, p),
+        }
         enriched_devices.append(enriched)
 
     return jsonify(
@@ -1684,6 +1723,15 @@ def fleet_summary(tenant_id: str = ""):
             "offline": offline,
             "total_hashrate_hs": total_hr,
             "total_hashrate_str": _fmt_hr(total_hr),
+            # Only reachable devices that measure power count; None (never 0)
+            # when no device reports it. Efficiency is CALC over devices that
+            # report both power and hashrate.
+            "total_power_watts": round(total_power, 1) if power_devices else None,
+            "power_reporting_devices": power_devices,
+            "fleet_efficiency_jth": (
+                round(eff_power / eff_th, 2) if eff_th > 0 else None
+            ),
+            "fleet_efficiency_calc": True,
             "devices": enriched_devices,
         }
     )

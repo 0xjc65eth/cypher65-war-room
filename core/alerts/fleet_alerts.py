@@ -25,6 +25,8 @@ log = logging.getLogger("cypher65.alerts.fleet")
 THERMAL_LIMITS = {
     "bitaxe": {"temperature": (70.0, 75.0), "vr_temperature": (90.0, 100.0)},
     "asic": {"temperature": (85.0, 95.0)},
+    # Model not reported: keep the conservative generic limit.
+    "unknown": {"temperature": (80.0, 90.0)},
 }
 LOW_HASHRATE_RATIO = 0.85
 REJECT_RATE_WARN_PCT = 3.0
@@ -37,12 +39,16 @@ Signature = Tuple[str, str, str]  # (tenant_id, device_id, category)
 
 
 def fleet_family(device: dict) -> str:
-    """'bitaxe' for ESP-Miner class boards, 'asic' for everything else."""
-    if str(device.get("type") or "").lower() == "bitaxe":
+    """'bitaxe' for ESP-Miner class boards, 'asic' for other identified
+    miners, 'unknown' when neither model nor type was reported."""
+    kind = str(device.get("type") or "").lower()
+    if kind == "bitaxe":
         return "bitaxe"
     model = str(device.get("model") or "").lower()
     if any(h in model for h in _BITAXE_HINTS):
         return "bitaxe"
+    if not model and not kind:
+        return "unknown"
     return "asic"
 
 

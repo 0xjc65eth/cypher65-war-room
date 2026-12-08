@@ -43,6 +43,7 @@ def test_family_by_model_and_type():
     assert fleet_family({"model": "NerdQAxe+", "type": ""}) == "bitaxe"
     assert fleet_family({"model": "Antminer S19j Pro", "type": "cgminer"}) == "asic"
     assert fleet_family({"model": "Whatsminer M50", "type": ""}) == "asic"
+    assert fleet_family({"model": "", "type": ""}) == "unknown"
 
 
 def test_healthy_bitaxe_raises_nothing():
