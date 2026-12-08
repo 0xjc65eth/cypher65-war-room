@@ -136,7 +136,7 @@
 .mc-signal__link--ok { text-shadow: 0 0 8px rgb(34 197 94 / 0.5); }
 .mc-grid { border-color: var(--border-strong); }
 .mc-h { color: var(--hud); }
-.mc-h::before { content: '//'; color: var(--text-muted); }
+.mc-h::before { content: '//' / ''; color: var(--text-muted); }
 .mc-cell--ok { box-shadow: 0 0 6px rgb(34 197 94 / 0.35); }
 .mc-cell--down { box-shadow: 0 0 6px rgb(244 63 94 / 0.45); }
 .mc-matrix--labeled .mc-cell { background: rgb(12 16 24 / 0.9); }
