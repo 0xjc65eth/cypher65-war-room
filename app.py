@@ -5458,8 +5458,15 @@ def _get_best_diff_history(
 # END of this file keeps `api_block_hunt` below working unchanged.
 
 
+# Snapshot keys a named tenant may see: public network context only. The
+# worker/account side of latest_snapshot belongs to the operator.
+_BLOCK_HUNT_PUBLIC_KEYS = ("ts", "network", "btc_price", "mempool_fees", "halving")
+
+
 @app.route("/api/block-hunt", methods=["GET"])
-def api_block_hunt():
+@require_tenant
+@role_required("viewer")
+def api_block_hunt(tenant_id: str = ""):
     """Return the Block Hunt panel: network stats, user stats, probabilities
     and network comparison metrics.
 
@@ -5467,7 +5474,10 @@ def api_block_hunt():
     hashrate using the Poisson model in services/probability.
     Same payload is injected into /api/snapshot under `block_hunt`.
     """
-    payload = _compute_block_hunt(latest_snapshot)
+    snap = latest_snapshot or {}
+    if (tenant_id or "default") != "default":
+        snap = {k: snap[k] for k in _BLOCK_HUNT_PUBLIC_KEYS if k in snap}
+    payload = _compute_block_hunt(snap)
     return jsonify({"success": True, "ts": int(time.time()), **payload})
 
 
@@ -8377,13 +8387,33 @@ def api_opportunities_compare():
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 
+# Charts a named tenant may read: only proximity_history carries tenant_id.
+_TENANT_CHARTS = ("hashrate", "bestdiff", "net")
+
+
 @app.route("/api/chart-data")
-def api_chart_data():
+@require_tenant
+@role_required("viewer")
+def api_chart_data(tenant_id: str = ""):
     """Return historical chart data for the 4 charts.
     Params: chart (hashrate|pool|bestdiff|net), range (1h|6h|24h|7d|all).
     Reads from proximity_history table (sampled every ~60s)."""
     chart = request.args.get("chart", "hashrate")
     rng = request.args.get("range", "1h")
+    tid = tenant_id or "default"
+    operator = tid == "default"
+    # snapshots, share_timeline and the live share session are operator-only.
+    if not operator and chart not in _TENANT_CHARTS:
+        return (
+            jsonify(
+                {
+                    "error": "forbidden",
+                    "code": "OPERATOR_SCOPED_DATA",
+                    "detail": "this chart is not tenant-partitioned",
+                }
+            ),
+            403,
+        )
     # R1 (PRO tier): 30d/all history is a PRO feature. Off-by-default — the
     # gate only fires when the operator sets PRO_LICENSE_KEYS and the caller
     # has no valid key; otherwise is_pro() is True in open mode.
@@ -8527,14 +8557,14 @@ def api_chart_data():
         if chart == "hashrate":
             c.execute(
                 "SELECT ts, worker_hashrate FROM proximity_history "
-                "WHERE ts > ? AND worker_hashrate > 0 ORDER BY ts ASC LIMIT ?",
-                (cutoff, limit),
+                "WHERE ts > ? AND tenant_id = ? AND worker_hashrate > 0 ORDER BY ts ASC LIMIT ?",
+                (cutoff, tid, limit),
             )
         elif chart == "bestdiff":
             c.execute(
                 "SELECT ts, best_diff FROM proximity_history "
-                "WHERE ts > ? AND best_diff > 0 ORDER BY ts ASC LIMIT ?",
-                (cutoff, limit),
+                "WHERE ts > ? AND tenant_id = ? AND best_diff > 0 ORDER BY ts ASC LIMIT ?",
+                (cutoff, tid, limit),
             )
         elif chart == "pool":
             # Pool hashrate not in proximity_history; use snapshots table
@@ -8546,8 +8576,8 @@ def api_chart_data():
         elif chart == "net":
             c.execute(
                 "SELECT ts, network_difficulty FROM proximity_history "
-                "WHERE ts > ? AND network_difficulty > 0 ORDER BY ts ASC LIMIT ?",
-                (cutoff, limit),
+                "WHERE ts > ? AND tenant_id = ? AND network_difficulty > 0 ORDER BY ts ASC LIMIT ?",
+                (cutoff, tid, limit),
             )
         rows = c.fetchall()
         conn.close()
@@ -8566,6 +8596,9 @@ def api_chart_data():
     shares = None
     try:
         import bisect
+
+        if not operator:
+            raise LookupError("share_timeline is operator-only")
 
         conn = get_db()
         c = conn.cursor()
@@ -8597,11 +8630,15 @@ def api_chart_data():
                     buckets[idx] += 1
             shares = buckets
         conn.close()
+    except LookupError:
+        pass
     except Exception as e:
         logging.getLogger("cypher65").warning("[chart-data] events: %s", e)
 
-    # Fallback: if no history data, return current snapshot value as single point
-    if not labels:
+    # Fallback: if no history data, return current snapshot value as single point.
+    # The worker side of latest_snapshot is the operator's: named tenants get
+    # the public network fallback only, and an empty series otherwise.
+    if not labels and (operator or chart == "net"):
         # Audit 2026-08-02: latest_snapshot is None before the first poll
         # completes (and in tests) — .get() on None raised AttributeError (500)
         # for any chart request hitting the fallback. The snapshot dict also
