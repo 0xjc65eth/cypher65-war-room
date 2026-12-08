@@ -457,8 +457,9 @@ def api_monte_carlo():
 
 
 @dashboard_bp.route("/proximity")
-@_operator_only
+# Paywall first: the deploy check expects 402 from a caller without a key.
 @pro_required
+@_operator_only
 def api_proximity():
     """Returns the current proximity meter payload PLUS a 24h history slice
     for the front-end mini-chart. History is read from the proximity_history

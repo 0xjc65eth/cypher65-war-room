@@ -119,3 +119,9 @@ def test_remote_user_can_log_in_once_accounts_exist(client):
             "/api/auth/login", json={"username": user, "password": "probe-pass-123"}, headers=headers, environ_overrides=env
         )
         assert resp.status_code == 200, (env, headers)
+
+
+def test_cloud_paywall_answers_before_operator_scope(client, monkeypatch):
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("PRO_KEYS_DB", "1")
+    assert client.get("/api/proximity", headers=PROXIED, environ_overrides=LOOPBACK).status_code == 402
