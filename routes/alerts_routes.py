@@ -127,8 +127,31 @@ def api_alert_history(tenant_id: str = ""):
     return jsonify({"history": rows})
 
 
+def _valid_action(command) -> bool:
+    """Only commands the autopilot knows how to dry-run may be stored."""
+    from core.alerts.automation_engine import AutomationEngine
+
+    return command in AutomationEngine.ACTION_PREDICTED_OUTCOMES
+
+
+def _member_denied():
+    """403 body when the caller is below member (reads stay at viewer)."""
+    from services.tenant import ROLE_PRIORITY, auth_configured, get_current_role
+
+    if not auth_configured():
+        return None
+    role = get_current_role()
+    if ROLE_PRIORITY.get(role, 0) >= ROLE_PRIORITY["member"]:
+        return None
+    return (
+        jsonify({"error": "permission denied", "required_role": "member", "role": role}),
+        403,
+    )
+
+
 @alerts_bp.route("/automation-rules", methods=["GET", "POST"])
 @require_tenant
+@role_required("viewer")
 def api_automation_rules(tenant_id: str = ""):
     tid = tenant_id or "default"
     conn = get_db()
@@ -152,6 +175,10 @@ def api_automation_rules(tenant_id: str = ""):
         conn.close()
         return jsonify({"rules": rows})
 
+    denied = _member_denied()
+    if denied:
+        conn.close()
+        return denied
     data = request.get_json(silent=True) or {}
     required = [
         "name",
@@ -163,7 +190,16 @@ def api_automation_rules(tenant_id: str = ""):
     ]
     missing = [f for f in required if f not in data]
     if missing:
+        conn.close()
         return jsonify({"success": False, "error": f"missing fields: {missing}"}), 400
+    if not _valid_action(data["action_command"]):
+        conn.close()
+        return (
+            jsonify(
+                {"success": False, "error": f"invalid action_command: {data['action_command']}"}
+            ),
+            400,
+        )
 
     if data["condition_operator"] not in VALID_OPS:
         return (
@@ -231,6 +267,7 @@ def api_automation_rules(tenant_id: str = ""):
 
 @alerts_bp.route("/automation-rules/<int:rule_id>", methods=["PUT", "DELETE"])
 @require_tenant
+@role_required("member")
 def api_automation_rule(rule_id: int, tenant_id: str = ""):
     tid = tenant_id or "default"
     conn = get_db()
@@ -247,6 +284,14 @@ def api_automation_rule(rule_id: int, tenant_id: str = ""):
 
     data = request.get_json(silent=True) or {}
 
+    if "action_command" in data and not _valid_action(data["action_command"]):
+        conn.close()
+        return (
+            jsonify(
+                {"success": False, "error": f"invalid action_command: {data['action_command']}"}
+            ),
+            400,
+        )
     # Validate operator/value before touching the database.
     if "condition_operator" in data and data["condition_operator"] not in VALID_OPS:
         return (
