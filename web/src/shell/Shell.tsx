@@ -35,6 +35,8 @@ function isEditable(el: EventTarget | null): boolean {
 function scopeText(tenantScope: string | null | undefined, hasData: boolean): string {
   if (!hasData) return 'conta: —';
   if (!tenantScope) return 'conta: operador';
+  // Servidor com contas e visitante sem login: nada desta conta é exibido.
+  if (tenantScope === 'anonymous') return 'sem login · entre no painel';
   // O nome vem do token da sessão; sem ele, o id curto da conta.
   return `conta ${sessionUsername() ?? String(tenantScope).slice(0, 8)}`;
 }

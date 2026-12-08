@@ -62,6 +62,12 @@ describe('Shell', () => {
     vi.mocked(useSnapshot).mockReset();
   });
 
+  it('says "sem login" when the server answers with the anonymous tenant', () => {
+    mockSnapshot({ data: snap({ worker: undefined, tenant_scope: 'anonymous' }), lastOkAtMs: Date.now() });
+    renderAt('/v3/painel');
+    expect(screen.getByRole('contentinfo', { name: 'Fontes de dados' })).toHaveTextContent('sem login · entre no painel');
+  });
+
   it('shows the module title and marks the active tab on /v3/alertas', () => {
     renderAt('/v3/alertas');
     expect(screen.getByRole('heading', { level: 1, name: 'Alertas' })).toBeInTheDocument();
