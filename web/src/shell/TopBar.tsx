@@ -2,6 +2,7 @@ import type { Ref } from 'react';
 import { Link } from 'react-router';
 import { formatAge, freshness, type FreshState } from '../telemetry/freshness';
 import { GROUP_LABELS, type Module, type Section } from '../nav/registry';
+import { useNowMs } from './clock';
 
 export interface TopBarProps {
   module?: Module;
@@ -10,7 +11,6 @@ export interface TopBarProps {
   hasData: boolean;
   connectionError: boolean;
   lastOkAtMs: number | null;
-  nowMs: number;
   /** Abre a barra de comando (Task 6). Sem handler o botão fica desabilitado. */
   onOpenCommand?: () => void;
   commandButtonRef?: Ref<HTMLButtonElement>;
@@ -22,7 +22,9 @@ const FRESH_TEXT: Record<FreshState, string> = {
   unknown: 'sem horário',
 };
 
-function Connection({ snapshotTs, hasData, connectionError, lastOkAtMs, nowMs }: TopBarProps) {
+/** Único trecho da barra que mostra idade: só ele assina o relógio de 1 s. */
+function Connection({ snapshotTs, hasData, connectionError, lastOkAtMs }: TopBarProps) {
+  const nowMs = useNowMs();
   if (connectionError) {
     const okAge = lastOkAtMs == null ? null : Math.max(0, Math.floor((nowMs - lastOkAtMs) / 1000));
     return (

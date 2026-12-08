@@ -1,3 +1,4 @@
+import { useNowMs } from '../shell/clock';
 import { formatAge, freshness, type FreshState } from '../telemetry/freshness';
 import './Reading.css';
 
@@ -7,6 +8,7 @@ export interface ReadingProps {
   unit?: string;
   /** Horário da fonte desta leitura (unix s), não necessariamente o do snapshot. */
   observedAtSec?: number | null;
+  /** Instante de referência (ms). Ausente: o relógio de 1 s do ClockProvider. */
   nowMs?: number;
   /** A fonte sinalizou dado de reserva (ex.: worker._stale): nunca "ao vivo". */
   forceStale?: boolean;
@@ -30,7 +32,8 @@ const STATE_TEXT: Record<FreshState, string> = {
  * 4. senão, a idade da fonte decide (ao vivo / desatualizado / sem horário).
  */
 export function Reading({ label, value, unit, observedAtSec, nowMs, forceStale, lastKnown }: ReadingProps) {
-  const fresh = freshness(observedAtSec, nowMs ?? Date.now());
+  const clockMs = useNowMs();
+  const fresh = freshness(observedAtSec, nowMs ?? clockMs);
   let state: ReadingState = fresh.state;
   let stateText = STATE_TEXT[fresh.state];
   if (value == null) {
