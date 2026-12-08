@@ -1,15 +1,24 @@
 :root {
-  --bg: #070808;
-  --surface: #111213;
-  --surface-2: #1a1b1d;
-  --border: #2a2c2e;
-  --border-strong: #35373a;
-  --text: #eaeaea;
-  --text-muted: #909296;
+  /* Paleta do protótipo D (docs/superpowers/mockups/v3-console-d.html). */
+  --bg: #060708;
+  --surface-0: #0a0b0d;
+  --surface: #0f1113;
+  --surface-2: #15181b;
+  --surface-3: #1c2024;
+  --border: #1b1f23;
+  --border-strong: #262b30;
+  --text: #e9e7e2;
+  --text-2: #a7aaae;
+  /* Mais claro que o #6e7378 do protótipo: texto pequeno precisa de contraste AA. */
+  --text-muted: #8b9095;
   --brand: #f7931a;
-  --green: #00c853;
-  --amber: #ffb300;
-  --red: #ff1744;
+  --brand-2: #ffb357;
+  --green: #22c55e;
+  --amber: #f5a524;
+  --red: #f43f5e;
+  --blue: #4ea1ff;
+  --violet: #9b8cff;
+  --radius: 6px;
   --font-sans: 'Space Grotesk', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
 }

@@ -7,6 +7,7 @@ import { ModuleNav } from './ModuleNav';
 import { MissionControl } from '../mission/MissionControl';
 import { PendingSection } from './PendingSection';
 import { SectionTabs, panelId, tabId } from './SectionTabs';
+import { StatusBar } from './StatusBar';
 import { StatusStrip } from './StatusStrip';
 import { TopBar } from './TopBar';
 import { deriveStatus } from './status';
@@ -25,6 +26,11 @@ function useNow(intervalMs = 1000): number {
 function isEditable(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
   return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+}
+
+function scopeText(tenantScope: string | null | undefined, hasData: boolean): string {
+  if (!hasData) return 'conta: —';
+  return tenantScope ? `conta ${String(tenantScope).slice(0, 8)}` : 'conta: operador';
 }
 
 function NotFound() {
@@ -63,9 +69,12 @@ export function Shell() {
 
   const found = findSection(moduleId, sectionId);
   const status = deriveStatus(data, nowMs, { connectionError: error != null });
+  const scopeLabel = scopeText(data?.tenant_scope, data != null);
 
   return (
     <div className="shell">
+      <ModuleNav scopeLabel={scopeLabel} />
+      <div className="shell__content">
       <TopBar
         module={found?.module}
         section={found?.section}
@@ -78,8 +87,6 @@ export function Shell() {
         commandButtonRef={cmdButtonRef}
       />
       <StatusStrip model={status} nowMs={nowMs} />
-      <div className="shell__body">
-        <ModuleNav />
         <main className="main">
           {found ? (
             <>
@@ -104,6 +111,7 @@ export function Shell() {
           )}
         </main>
       </div>
+      <StatusBar connected={error == null} hasData={data != null} scopeLabel={scopeLabel} />
       <CommandPalette open={cmdOpen} onClose={closeCommand} />
     </div>
   );
