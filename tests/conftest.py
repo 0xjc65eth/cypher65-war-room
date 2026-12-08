@@ -102,12 +102,13 @@ def _install_mutation_principal_header():
     def open_with_principal(self, *args, **kwargs):
         if os.environ.get(_MUTATION_PRINCIPAL_FLAG) != "1":
             return original(self, *args, **kwargs)
-        if kwargs.get("method", "GET") != "POST":
+        method = kwargs.get("method", "GET")
+        if method not in ("POST", "PUT", "DELETE"):
             return original(self, *args, **kwargs)
         from services.mutation_auth import is_dangerous_mutation
 
         target = args[0] if args else kwargs.get("path") or ""
-        if not is_dangerous_mutation(str(target), "POST"):
+        if not is_dangerous_mutation(str(target), method):
             return original(self, *args, **kwargs)
         provided = kwargs.get("headers") if "headers" in kwargs else None
         # headers={} is an explicit anonymous call. Other headers (for example
