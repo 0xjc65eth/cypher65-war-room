@@ -296,9 +296,9 @@ def _fetch_global_btc_price() -> dict:
         btc_price_cache["data"] = quote
         btc_price_cache["ts"] = now
         return quote
-    # Fallback to stale cache
+    # Fallback to the last real quote, flagged so the snapshot shows it as stale.
     if btc_price_cache["data"]:
-        return btc_price_cache["data"]
+        return {**btc_price_cache["data"], "_stale": True}
     return {}
 
 
@@ -448,6 +448,8 @@ def _build_snapshot(address: str, worker_name: str, tenant_id: str = "") -> dict
             "difficulty": difficulty,
             "hashrate": hashrate,
             "stale": False,
+            # Fetch ran and no network source answered.
+            "unavailable": height is None and difficulty is None,
         }
 
         # ── BTC price ──
@@ -459,7 +461,9 @@ def _build_snapshot(address: str, worker_name: str, tenant_id: str = "") -> dict
             "jpy": btc_jpy,
             "krw": btc_krw,
             "cny": btc_cny,
-            "stale": False,
+            # The fetcher flags its fallback to the last real quote.
+            "stale": btc_usd is not None and bool((btc_quote or {}).get("_stale")),
+            "unavailable": btc_usd is None,
         }
 
         # ── Account ──

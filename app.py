@@ -4483,6 +4483,8 @@ def _do_poll():
             "difficulty": current_difficulty,
             "hashrate": net_hashrate,
             "stale": network_stale,
+            # Poll ran and no source (nor a real cached value) answered.
+            "unavailable": network_height is None and current_difficulty is None,
         },
         "btc_price": {
             "usd": btc_usd,
@@ -4493,6 +4495,8 @@ def _do_poll():
             "krw": btc_krw,
             "cny": btc_cny,
             "stale": btc_price_stale,
+            # Poll ran and no price source (nor a real cached price) answered.
+            "unavailable": btc_usd is None,
             "_source": (
                 "binance+coingecko+mempool" if _mempool_live else "binance+coingecko"
             ),

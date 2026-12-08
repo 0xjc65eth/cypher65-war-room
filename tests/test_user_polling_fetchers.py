@@ -294,7 +294,7 @@ def test_btc_price_stale_fallback(monkeypatch):
     monkeypatch.setattr(sa, "btc_price_cache",
                         {"ts": 100, "data": {"bitcoin": {"usd": 59000}}})
     monkeypatch.setattr(sa, "_fetch_json", lambda *a, **k: None)
-    assert up._fetch_global_btc_price() == {"bitcoin": {"usd": 59000}}
+    assert up._fetch_global_btc_price() == {"bitcoin": {"usd": 59000}, "_stale": True}
 
 
 def test_btc_price_empty_when_no_cache_and_fetch_fails(monkeypatch):
@@ -310,7 +310,7 @@ def test_btc_price_bad_quote_ignored_stale_kept(monkeypatch):
     monkeypatch.setattr(sa, "btc_price_cache",
                         {"ts": 500, "data": {"bitcoin": {"usd": 58000}}})
     monkeypatch.setattr(sa, "_fetch_json", lambda *a, **k: {"bitcoin": None})
-    assert up._fetch_global_btc_price() == {"bitcoin": {"usd": 58000}}
+    assert up._fetch_global_btc_price() == {"bitcoin": {"usd": 58000}, "_stale": True}
 
 
 # ── _fetch_global_mempool_fees ──────────────────────────────────────────────

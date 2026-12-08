@@ -37,6 +37,8 @@ def poll_env(monkeypatch):
     monkeypatch.setattr(appmod, "WORKER_NAME", "miner1")
 
     # Reset every mutable poll global (module state leaks across tests).
+    _boot_snapshot = appmod.latest_snapshot
+    _boot_state_snapshot = state.latest_snapshot
     appmod.latest_snapshot = {
         "ts": 0,
         "worker": {
@@ -101,8 +103,9 @@ def poll_env(monkeypatch):
     # Teardown: re-aplica o baseline dos globals alterados por atribuição
     # direta (não rastreados por monkeypatch) para não vazar estado para
     # outros arquivos de teste no mesmo processo.
-    appmod.latest_snapshot = {"ts": 0}
-    state.latest_snapshot = appmod.latest_snapshot
+    # Restore the boot snapshot (full schema) rather than a bare {"ts": 0}.
+    appmod.latest_snapshot = _boot_snapshot
+    state.latest_snapshot = _boot_state_snapshot
     appmod.persist_consec_failures = 0
     appmod.memory_critical_alerts = []
     appmod.btc_price_cache = {"ts": 0, "data": None}
@@ -444,6 +447,32 @@ class TestDoPollFallbacks:
         snap = appmod.latest_snapshot
         assert snap["btc_price"]["stale"] is True
         assert snap["btc_price"]["usd"] == 61234.5  # último valor REAL
+
+    def test_cold_start_with_every_source_down_is_unavailable(self, poll_env, monkeypatch):
+        """No cache and every price/network source failing: values stay None
+        and the snapshot says the source is unavailable (not merely unset)."""
+        appmod = poll_env
+        install_fetch(
+            appmod, monkeypatch, _base_payloads(),
+            fail_urls=("coingecko", "BTCUSDT", "BTCBRL", "v1/prices", "blocks/tip/height", "mining/hashrate"),
+            fail_text=("getdifficulty", "hashrate"),
+        )
+        appmod._do_poll()
+        snap = appmod.latest_snapshot
+        assert snap["btc_price"]["usd"] is None
+        assert snap["btc_price"]["unavailable"] is True
+        assert snap["btc_price"]["stale"] is False
+        assert snap["network"]["height"] is None
+        assert snap["network"]["difficulty"] is None
+        assert snap["network"]["unavailable"] is True
+
+    def test_healthy_poll_is_not_unavailable(self, poll_env, monkeypatch):
+        appmod = poll_env
+        install_fetch(appmod, monkeypatch, _base_payloads())
+        appmod._do_poll()
+        snap = appmod.latest_snapshot
+        assert snap["btc_price"]["unavailable"] is False
+        assert snap["network"]["unavailable"] is False
 
     def test_btc_mempool_keeps_price_fresh_when_primaries_fail(self, poll_env, monkeypatch):
         """Issue #345: coingecko+binance fora, mempool.space dentro → preço

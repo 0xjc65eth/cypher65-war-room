@@ -452,10 +452,10 @@
     const net = snap.network || {}; const btc = snap.btc_price || {};
     const price = consoleNumber(btc.usd); const height = consoleNumber(net.height); const difficulty = consoleNumber(net.difficulty);
     put('console-btc-price', price === null ? '—' : '$' + price.toLocaleString(undefined, { maximumFractionDigits: 0 }));
-    put('console-btc-scope', !price ? 'preço não informado' : btc.stale || btc._stale ? 'fonte BTC · dados em cache' : 'cotação informada · snapshot');
+    put('console-btc-scope', !price ? (btc.unavailable ? 'fonte BTC indisponível · sem cache' : 'aguardando primeira leitura') : btc.stale || btc._stale ? 'fonte BTC · dados em cache' : 'cotação informada · snapshot');
     put('console-network-height', height === null ? '—' : '#' + height.toLocaleString());
     put('console-network-diff', difficulty === null ? '—' : fmt.diff(difficulty));
-    put('console-network-scope', height === null ? 'rede não informada' : net.stale || net._stale ? 'rede · dados em cache' : 'última altura informada');
+    put('console-network-scope', height === null ? (net.unavailable ? 'fonte de rede indisponível · sem cache' : 'aguardando primeira leitura') : net.stale || net._stale ? 'rede · dados em cache' : 'última altura informada');
     document.querySelectorAll('[data-console-mirror]').forEach(function(mirror) {
       const source = document.getElementById(mirror.getAttribute('data-console-mirror'));
       if (source) mirror.textContent = source.textContent;
