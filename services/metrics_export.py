@@ -5,6 +5,7 @@ them. Honest-telemetry rule for metrics: a value that is unknown is OMITTED
 (no sample line), never exported as 0. A Prometheus ``absent()`` alert can
 then distinguish "no data" from "zero".
 """
+
 import math
 
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
@@ -24,7 +25,9 @@ def _is_number(value) -> bool:
     if isinstance(value, bool):
         return True
     if isinstance(value, (int, float)):
-        return not (isinstance(value, float) and (math.isnan(value) or math.isinf(value)))
+        return not (
+            isinstance(value, float) and (math.isnan(value) or math.isinf(value))
+        )
     return False
 
 
@@ -50,33 +53,90 @@ def render(metrics) -> str:
             continue
         label_str = ""
         if labels:
-            inner = ",".join(f'{k}="{_escape_label(v)}"' for k, v in sorted(labels.items()))
+            inner = ",".join(
+                f'{k}="{_escape_label(v)}"' for k, v in sorted(labels.items())
+            )
             label_str = "{" + inner + "}"
         lines.append(f"{full}{label_str} {_fmt(value)}")
     return "\n".join(lines) + "\n"
 
 
-def collect(*, now, last_poll_ts, stale_after_s, errors_24h=None, degradations_24h=None,
-            degradations_since_boot=None, sli_summary=None):
+def collect(
+    *,
+    now,
+    last_poll_ts,
+    stale_after_s,
+    errors_24h=None,
+    degradations_24h=None,
+    degradations_since_boot=None,
+    sli_summary=None,
+):
     """Build the metric list from already-gathered process state."""
     age = (now - int(last_poll_ts)) if last_poll_ts else None
     stale = (age > stale_after_s) if age is not None else None
     metrics = [
-        ("snapshot_age_seconds", "gauge", "Seconds since the last completed poll (absent before the first poll).",
-         age, None),
-        ("snapshot_stale", "gauge", "1 when the last poll is older than stale_after_seconds (absent before the first poll).",
-         stale, None),
-        ("snapshot_stale_after_seconds", "gauge", "Staleness threshold (3 x POLL_INTERVAL).", stale_after_s, None),
-        ("errors_24h", "gauge", "ERROR log events recorded in the last 24h (local error_metrics table).",
-         errors_24h, None),
-        ("degradations_24h", "gauge", "WARNING/degradation events recorded in the last 24h.", degradations_24h, None),
-        ("degradations_since_boot_total", "counter", "WARNING/degradation events since process start.",
-         degradations_since_boot, None),
+        (
+            "snapshot_age_seconds",
+            "gauge",
+            "Seconds since the last completed poll (absent before the first poll).",
+            age,
+            None,
+        ),
+        (
+            "snapshot_stale",
+            "gauge",
+            "1 when the last poll is older than stale_after_seconds (absent before the first poll).",
+            stale,
+            None,
+        ),
+        (
+            "snapshot_stale_after_seconds",
+            "gauge",
+            "Staleness threshold (3 x POLL_INTERVAL).",
+            stale_after_s,
+            None,
+        ),
+        (
+            "errors_24h",
+            "gauge",
+            "ERROR log events recorded in the last 24h (local error_metrics table).",
+            errors_24h,
+            None,
+        ),
+        (
+            "degradations_24h",
+            "gauge",
+            "WARNING/degradation events recorded in the last 24h.",
+            degradations_24h,
+            None,
+        ),
+        (
+            "degradations_since_boot_total",
+            "counter",
+            "WARNING/degradation events since process start.",
+            degradations_since_boot,
+            None,
+        ),
     ]
     for kind, data in (sli_summary or {}).items():
         if not isinstance(data, dict) or "target" not in data:
             continue
-        metrics.append(("sli_value", "gauge", "Data-completeness SLI value over the breach window (absent when unknown).",
-                        data.get("value"), {"sli": kind}))
-        metrics.append(("sli_target", "gauge", "Data-completeness SLI target.", data.get("target"), {"sli": kind}))
+        metrics.append(
+            (
+                "sli_value",
+                "gauge",
+                "Data-completeness SLI value over the breach window (absent when unknown).",
+                data.get("value"),
+                {"sli": kind},
+            )
+        )
+        metrics.append(
+            (
+                "sli_target",
+                "gauge",
+                "Data-completeness SLI target.",
+                data.get("target"),
+                {"sli": kind},
+            )
+        )
     return metrics

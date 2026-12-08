@@ -5,6 +5,7 @@ Serves the Vite build from ``web/dist`` (override with
 The strict v3 CSP is set here, before the global ``after_request`` hook,
 which only uses ``setdefault`` and so never overrides it.
 """
+
 import os
 
 from flask import Blueprint, Response, abort, current_app, send_from_directory

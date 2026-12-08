@@ -9,6 +9,7 @@ blocked by our own CSP. They are added only for a well-formed DSN; anything
 else leaves the policy byte-identical to ``BASE_CSP`` (fail-closed: a broken
 DSN can never widen the policy or inject directives).
 """
+
 import re
 from urllib.parse import urlparse
 
