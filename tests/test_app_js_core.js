@@ -5842,6 +5842,26 @@ for (const temperature of [-41, 151, Infinity, NaN, null, undefined, true, false
   lifecycle._releaseDashboardChart(id);
 }
 
+//  SUITE: fleetPlanNotice() — plan limit is shown, never hidden (real fragment)
+console.log('⛏ SUITE: fleetPlanNotice() — plan-limit notice');
+{
+  const fleetPlanNotice = loadFragment('48-fleet-cc.js', 'fleetPlanNotice');
+  assertEqual('no status → no notice', fleetPlanNotice(null), null);
+  assertEqual('under limit, nothing blocked → no notice',
+    fleetPlanNotice({ plan: 'free', max_workers: 5, used_workers: 3, plan_blocked_devices: 0 }), null);
+  const blocked = fleetPlanNotice({ plan: 'free', max_workers: 5, used_workers: 5, plan_blocked_devices: 35, tenant_id: 'u1' });
+  assertTruthy('blocked count is stated', blocked.includes('35 máquinas foram recusadas'));
+  assertTruthy('usage is stated', blocked.includes('Plano grátis: 5 de 5'));
+  assertTruthy('account path names the administrator', blocked.includes('administrador do servidor'));
+  const atLimit = fleetPlanNotice({ plan: 'free', max_workers: 5, used_workers: 5, plan_blocked_devices: 0, tenant_id: 'u1' });
+  assertTruthy('at limit warns new machines will be refused', atLimit.includes('Limite atingido'));
+  const selfHost = fleetPlanNotice({ plan: 'free', max_workers: 50, used_workers: 50, plan_blocked_devices: 1, tenant_id: 'default' });
+  assertTruthy('self-host names the env var', selfHost.includes('SELF_HOST_MAX_WORKERS'));
+  assertTruthy('singular for one machine', selfHost.includes('1 máquina foi recusada'));
+  assertEqual('unknown blocked count under limit → no notice',
+    fleetPlanNotice({ plan: 'free', max_workers: 5, used_workers: 2, plan_blocked_devices: null }), null);
+}
+
 //  RESULTS
 // ═══════════════════════════════════════════════════════════════════════════
 

@@ -1461,7 +1461,12 @@ def api_tenant_status(tenant_id: str = ""):
     Honest by default: when the tenant row doesn't exist (single-tenant mode)
     the FREE-plan defaults (max 5 workers) are reported — never fabricated.
     """
-    from services.tenant import get_tenant_plan, count_tenant_workers
+    from services.tenant import (
+        PLAN_BLOCK_WINDOW_S,
+        count_plan_blocked_devices,
+        count_tenant_workers,
+        get_tenant_plan,
+    )
 
     plan = get_tenant_plan(tenant_id)
     used = count_tenant_workers(tenant_id)
@@ -1472,6 +1477,10 @@ def api_tenant_status(tenant_id: str = ""):
             "max_workers": plan["max_workers"],
             "used_workers": used,
             "remaining_workers": max(0, plan["max_workers"] - used),
+            "at_limit": used >= plan["max_workers"],
+            # Machines refused by the plan limit recently (None = unknown).
+            "plan_blocked_devices": count_plan_blocked_devices(tenant_id),
+            "plan_blocked_window_s": PLAN_BLOCK_WINDOW_S,
         }
     )
 

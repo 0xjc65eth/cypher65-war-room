@@ -136,6 +136,35 @@ def can_add_worker(tenant_id: str = "") -> bool:
     return used < plan["max_workers"]
 
 
+PLAN_BLOCK_WINDOW_S = 86400
+
+
+def count_plan_blocked_devices(tenant_id: str = "", window_s: int = PLAN_BLOCK_WINDOW_S) -> Optional[int]:
+    """Distinct devices the agent tried to register but the plan refused,
+    within the last ``window_s`` seconds (from the audit log).
+
+    Lets the UI say how many machines are left out instead of silently
+    showing only the first N. None on DB error (unknown, not zero).
+    """
+    tid = tenant_id or "default"
+    since = int(time.time()) - int(window_s)
+    try:
+        conn = _db_conn()
+        c = conn.cursor()
+        c.execute(
+            "SELECT COUNT(DISTINCT target) AS n FROM audit_logs "
+            "WHERE tenant_id=? AND ts>=? AND action IN ('agent.register_blocked', 'fleet.device_add_blocked') "
+            "AND details LIKE '%plan_worker_limit%' AND target != ''",
+            (tid, since),
+        )
+        row = c.fetchone()
+        conn.close()
+        return int(row["n"] or 0) if row is not None else 0
+    except Exception as e:
+        log.warning("[tenant] count_plan_blocked_devices(%s) failed: %s", tid, e)
+        return None
+
+
 # ── Structured audit log ─────────────────────────────────────────────────
 
 
