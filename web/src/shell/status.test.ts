@@ -94,7 +94,7 @@ describe('deriveStatus verdict', () => {
     const m = deriveStatus(base(), NOW_MS, { connectionError: true });
     expect(m.verdict).toBe('Sem conexão');
     expect(m.lastKnown).toBe(true);
-    expect(m.hashrate.value).toEqual({ value: '1.00', unit: 'TH/s' });
+    expect(m.hashrate.value).toEqual({ value: '1,00', unit: 'TH/s' });
     expect(m.lastShareAgeSec.value).toBe(10);
     const none = deriveStatus(undefined, NOW_MS, { connectionError: true });
     expect(none.verdict).toBe('Sem conexão');
@@ -158,5 +158,26 @@ describe('deriveStatus readings', () => {
     for (const r of [m.hashrate, m.workers, m.maxTempC, m.lastShareAgeSec]) {
       expect(r).toEqual({ value: null, observedAtSec: null, forceStale: false });
     }
+  });
+});
+
+describe('deriveStatus with the machines source', () => {
+  const now = 1_800_000_000_000;
+  const nowS = now / 1000;
+  const base = { ts: nowS - 5, network: {}, btc_price: {} } as unknown as Parameters<typeof deriveStatus>[0];
+
+  it('says the machines hash when the pool has no worker', () => {
+    const m = deriveStatus(base, now, { machines: { hs: 4.8e12, observedAtSec: nowS - 10 } });
+    expect(m.verdict).toBe('Máquinas minerando · pool sem worker');
+    expect(m.machineHashrate.value).toEqual({ value: '4,80', unit: 'TH/s' });
+  });
+
+  it('keeps "Sem worker na pool" when the machine reading is old or zero', () => {
+    expect(deriveStatus(base, now, { machines: { hs: 4.8e12, observedAtSec: nowS - 3600 } }).verdict).toBe(
+      'Sem worker na pool',
+    );
+    expect(deriveStatus(base, now, { machines: { hs: 0, observedAtSec: nowS - 10 } }).verdict).toBe(
+      'Sem worker na pool',
+    );
   });
 });

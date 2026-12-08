@@ -62,12 +62,28 @@ describe('MissionControl', () => {
     expect(within(matrix).getByRole('button', { name: 'casa-3: SEM DADOS' })).toBeInTheDocument();
     const rows = within(screen.getByRole('region', { name: 'Canais' })).getAllByRole('row');
     expect(rows[1]).toHaveTextContent('casa-2');
-    expect(screen.getByText('3.45')).toBeInTheDocument();
+    expect(screen.getByText('3,45')).toBeInTheDocument();
     expect(screen.getByText('J/TH · calc')).toBeInTheDocument();
     // The never-reported machine shows dashes and "nunca", not zeros.
     expect(rows[2]).toHaveTextContent('casa-3');
     expect(rows[2]).toHaveTextContent('nunca');
     expect(rows[2]).not.toHaveTextContent(/\b0\.0\b/);
+  });
+
+  it('the matrix is one tab stop and the arrow keys move between machines', async () => {
+    routes['/api/axe-fleet/health'] = health([d('casa-1'), d('casa-2'), d('casa-3')]);
+    renderMC();
+    const matrix = await screen.findByRole('group', { name: /use as setas/ });
+    const cells = within(matrix).getAllByRole('button');
+    expect(cells.filter((c) => c.tabIndex === 0)).toHaveLength(1);
+    const start = cells.find((c) => c.tabIndex === 0)!;
+    start.focus();
+    fireEvent.keyDown(start, { key: 'End' });
+    expect(document.activeElement).toBe(cells[cells.length - 1]);
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(document.activeElement).toBe(cells[0]);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(cells[1]);
   });
 
   it('opens traces for the selected machine and lists events', async () => {
@@ -140,7 +156,7 @@ describe('MissionControl', () => {
     routes['chart-data'] = { device_id: 'nerdminer', count: 2, series: { ts: [nowSec - 30, nowSec], hashrate_hs: [51000, 52000] } };
     renderMC();
     const detail = await screen.findByRole('region', { name: 'Máquina nerdminer' });
-    expect(await within(detail).findByRole('img', { name: /Hashrate: 2 pontos.*último 52\.00 kH\/s/ })).toBeInTheDocument();
+    expect(await within(detail).findByRole('img', { name: /Hashrate: 2 pontos.*último 52,00 kH\/s/ })).toBeInTheDocument();
     expect(detail).not.toHaveTextContent('0.00 TH/s');
   });
 

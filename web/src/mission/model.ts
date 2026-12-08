@@ -1,7 +1,7 @@
 // Regras puras do painel de telemetria. Nenhuma função inventa valor:
 // ausente continua null e vira "—" na tela.
 import type { DeviceHealth } from '../api/fleet';
-import { toFiniteNumber, toUnixSeconds } from '../ui/format';
+import { formatNumber, toFiniteNumber, toUnixSeconds } from '../ui/format';
 
 export type DeviceState = 'ok' | 'warn' | 'down' | 'nodata';
 
@@ -117,9 +117,9 @@ export function utcClock(ms: number): string {
 export function formatPower(w: unknown): { value: string; unit: string } | null {
   const n = toFiniteNumber(w, 0);
   if (n == null) return null;
-  if (n >= 1e7) return { value: (n / 1e6).toFixed(2), unit: 'MW' };
-  if (n >= 1e4) return { value: (n / 1e3).toFixed(1), unit: 'kW' };
-  return { value: n.toFixed(0), unit: 'W' };
+  if (n >= 1e7) return { value: formatNumber(n / 1e6, 2), unit: 'MW' };
+  if (n >= 1e4) return { value: formatNumber(n / 1e3, 1), unit: 'kW' };
+  return { value: formatNumber(n, 0), unit: 'W' };
 }
 
 const HASH_STEPS = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s', 'PH/s', 'EH/s'];

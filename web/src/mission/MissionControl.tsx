@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import {
   useActiveAlerts,
   useDeviceChart,
@@ -9,7 +9,7 @@ import {
 } from '../api/fleet';
 import { ApiError } from '../api/client';
 import { formatAge } from '../telemetry/freshness';
-import { formatHashrate, toFiniteNumber, toUnixSeconds } from '../ui/format';
+import { formatHashrate, formatNumber, toFiniteNumber, toUnixSeconds } from '../ui/format';
 import { Reading } from '../ui/Reading';
 import {
   STATE_LABEL,
@@ -30,11 +30,31 @@ import { Trace } from './Trace';
 import './MissionControl.css';
 
 const TABLE_LIMIT = 25;
+
+const MOVE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
+
+/**
+ * Setas movem o foco entre as células (uma só parada de Tab para a matriz
+ * inteira: com 400 máquinas, Tab célula a célula é inviável).
+ */
+function onMatrixKey(e: KeyboardEvent<HTMLDivElement>) {
+  if (!MOVE_KEYS.has(e.key)) return;
+  const cells = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button.mc-cell'));
+  const at = cells.indexOf(document.activeElement as HTMLButtonElement);
+  if (at < 0) return;
+  const tracks = getComputedStyle(e.currentTarget).gridTemplateColumns.split(' ').filter(Boolean);
+  const cols = Math.max(1, tracks.length);
+  const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols };
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? cells.length - 1 : at + step[e.key];
+  if (next < 0 || next >= cells.length) return;
+  e.preventDefault();
+  cells[next].focus();
+}
 const LABELED_MATRIX_MAX = 12;
 
 const num = (v: unknown, digits = 1): string | null => {
   const n = toFiniteNumber(v);
-  return n == null ? null : n.toFixed(digits);
+  return n == null ? null : formatNumber(n, digits);
 };
 
 export function MissionControl({ nowMs }: { nowMs: number }) {
@@ -167,8 +187,13 @@ function Matrix({
   return (
     <section className="mc-panel" aria-label="Matriz da frota">
       <h2 className="mc-h">Matriz da frota</h2>
-      <div className={`mc-matrix${labeled ? ' mc-matrix--labeled' : ''}${dense ? ' mc-matrix--dense' : ''}`}>
-        {devices.map((d) => {
+      <div
+        className={`mc-matrix${labeled ? ' mc-matrix--labeled' : ''}${dense ? ' mc-matrix--dense' : ''}`}
+        role="group"
+        aria-label="Máquinas: use as setas para percorrer e Enter para abrir os traços"
+        onKeyDown={onMatrixKey}
+      >
+        {devices.map((d, i) => {
           const s = deviceState(d);
           const issues = issueLabels(d);
           const label = `${deviceName(d)}: ${STATE_LABEL[s]}${issues.length ? ` (${issues.join(', ')})` : ''}`;
@@ -180,6 +205,8 @@ function Matrix({
               aria-label={label}
               title={label}
               aria-pressed={d.id === selectedId}
+              // Tabindex rotativo: entra pela máquina aberta (ou a primeira).
+              tabIndex={d.id === selectedId || (selectedId == null && i === 0) ? 0 : -1}
               onClick={() => onPick(d.id)}
             >
               {labeled ? (
@@ -197,7 +224,7 @@ function Matrix({
         <span className="mc-legend__item mc-legend__item--warn">ATENÇÃO</span>
         <span className="mc-legend__item mc-legend__item--down">OFFLINE</span>
         <span className="mc-legend__item mc-legend__item--nodata">SEM DADOS</span>
-        <span className="mc-legend__hint">clique numa máquina para abrir os traços</span>
+        <span className="mc-legend__hint">clique numa máquina, ou use as setas, para abrir os traços</span>
       </p>
     </section>
   );

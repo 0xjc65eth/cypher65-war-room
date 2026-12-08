@@ -1,3 +1,4 @@
+import { formatNumber } from '../ui/format';
 import { traceSegments } from './model';
 
 export interface TraceProps {
@@ -12,6 +13,11 @@ export interface TraceProps {
 
 const W = 300;
 const H = 56;
+/**
+ * Faixa vertical mínima: ±5% do valor central. Sem ela, 17,1–18,0 W ocupam o
+ * gráfico inteiro e um ruído de medição parece uma oscilação grande.
+ */
+const MIN_SPAN_RATIO = 0.1;
 
 /** Traço de um canal: só pontos medidos, quebra nos buracos, sem suavização. */
 export function Trace({ label, unit, ts, values, scale = (v) => v, digits = 1 }: TraceProps) {
@@ -33,12 +39,14 @@ export function Trace({ label, unit, ts, values, scale = (v) => v, digits = 1 }:
   const vs = all.map((p) => p.v);
   const min = Math.min(...vs);
   const max = Math.max(...vs);
-  const span = max - min;
+  const mid = (min + max) / 2;
+  const span = Math.max(max - min, Math.abs(mid) * MIN_SPAN_RATIO);
+  const lo = mid - span / 2;
   const x = (t: number) => (t1 === t0 ? W / 2 : ((t - t0) / (t1 - t0)) * W);
   // Série constante: traço no meio da faixa, não colado no chão.
-  const y = (v: number) => (span === 0 ? H / 2 : H - 4 - ((v - min) / span) * (H - 8));
+  const y = (v: number) => (span === 0 ? H / 2 : H - 4 - ((v - lo) / span) * (H - 8));
   const last = all[all.length - 1];
-  const fmt = (v: number) => v.toFixed(digits);
+  const fmt = (v: number) => formatNumber(v, digits);
   return (
     <figure className="mc-trace">
       <figcaption className="mc-trace__head">
