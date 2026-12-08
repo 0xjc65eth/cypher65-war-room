@@ -298,7 +298,11 @@ def get_tenant_id() -> str:
             return session.get("tenant_id", "default")
     except RuntimeError:
         pass
-    # 5) Default tenant (single-user mode)
+    # 5) No credential. A remote caller is not the operator once the server
+    #    has accounts or keys: it gets an empty tenant, never "default".
+    if _remote_anonymous_locked():
+        return ANONYMOUS_TENANT
+    # 6) Default tenant (single-user mode, or the operator on loopback)
     return "default"
 
 
@@ -323,6 +327,48 @@ def require_tenant(f):
 # Roles: admin (full) > member (view + execute) > viewer (read-only).
 # Priority values for comparison — higher wins.
 ROLE_PRIORITY = {"viewer": 1, "member": 2, "admin": 3}
+
+
+# Tenant of a remote caller with no credential on a server that has accounts
+# or keys. It owns no rows, so tenant-scoped reads come back empty.
+ANONYMOUS_TENANT = "anonymous"
+_LOOPBACK = ("127.0.0.1", "::1", "localhost")
+
+
+def registered_users_exist() -> bool:
+    """True once anyone has registered an account (users table not empty)."""
+    try:
+        conn = _db_conn()
+        try:
+            return conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
+def auth_enforced() -> bool:
+    """Roles are checked: keys are configured, or accounts exist.
+
+    Open mode (operator implicitly admin) only lasts while nobody has an
+    account: after the first registration, a remote visitor without login is
+    no longer the operator.
+    """
+    return auth_configured() or registered_users_exist()
+
+
+def _remote_anonymous_locked() -> bool:
+    """A non-loopback request on a server where roles are enforced.
+
+    Loopback stays the operator (documented local-shell behaviour). Behind a
+    reverse proxy on the same host every visitor arrives as loopback, so such
+    a deployment must configure ProxyFix or API_KEY.
+    """
+    try:
+        remote = request.remote_addr or ""
+    except RuntimeError:
+        return False
+    return remote not in _LOOPBACK and auth_enforced()
 
 
 def auth_configured() -> bool:
@@ -386,12 +432,12 @@ def get_current_role() -> str:
     # is configured, so a tokenless local curl never 403s on write endpoints.
     try:
         remote = request.remote_addr or ""
-        if remote in ("127.0.0.1", "::1", "localhost"):
+        if remote in _LOOPBACK:
             return "admin"
     except RuntimeError:
         pass
-    if not auth_configured():
-        return "admin"  # open self-host mode
+    if not auth_enforced():
+        return "admin"  # open self-host mode, nobody registered yet
     # Anonymous remote caller with auth configured → NO role (priority 0,
     # since "anonymous" is not in ROLE_PRIORITY). This is the enforcement
     # point for "login required even on reads": @role_required("viewer")
@@ -416,7 +462,7 @@ def role_required(min_role: str = "member"):
     def decorator(f):
         @wraps(f)
         def wrapper(*args, **kwargs):
-            if not auth_configured():
+            if not auth_enforced():
                 return f(*args, **kwargs)
             role = get_current_role()
             if ROLE_PRIORITY.get(role, 0) < ROLE_PRIORITY.get(min_role, 0):
