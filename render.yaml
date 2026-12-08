@@ -60,7 +60,8 @@ services:
       # an account (register/login); loopback is not the operator here because
       # Render's proxy reaches the app as 127.0.0.1. ProxyFix trusts the last
       # X-Forwarded-For hop (PROXY_FIX_X_FOR, default 1) for per-user limits.
-      # Public /api/snapshot stays open by design unless those keys are set.
+      # /api/snapshot answers everyone, but a visitor without login only sees
+      # its own empty tenant (no operator data) on a cloud deploy.
       # Optional: SENTRY_DSN for error monitoring (env-gated; unset = no SDK).
       # ── Paywall / licensing (Issue #256) ─────────────────────────────────
       # PRO_KEYS_DB=1 ATIVA o gate de licensing: features PRO (proximity,
