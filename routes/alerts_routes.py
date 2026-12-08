@@ -136,9 +136,9 @@ def _valid_action(command) -> bool:
 
 def _member_denied():
     """403 body when the caller is below member (reads stay at viewer)."""
-    from services.tenant import ROLE_PRIORITY, auth_configured, get_current_role
+    from services.tenant import ROLE_PRIORITY, auth_enforced, get_current_role
 
-    if not auth_configured():
+    if not auth_enforced():
         return None
     role = get_current_role()
     if ROLE_PRIORITY.get(role, 0) >= ROLE_PRIORITY["member"]:
