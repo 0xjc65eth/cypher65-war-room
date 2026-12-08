@@ -38,6 +38,7 @@ import requests
 
 import services.names as _names
 from helpers import safe_num_from_str
+from services.poll_compute import derive_network_values, mempool_mining_values
 
 log = logging.getLogger("cypher65.snapshot_assembly")
 
@@ -239,7 +240,8 @@ def _fetch_global_network() -> tuple:
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
         fut_height = ex.submit(_fetch_json, f"{MEMPOOL_API}/blocks/tip/height", 6)
         fut_diff = ex.submit(_fetch_text, "https://blockchain.info/q/getdifficulty", 8)
-        fut_hr = ex.submit(_fetch_text, "https://blockchain.info/q/hashrate", 8)
+        # blockchain.info /q/hashrate went 404; mempool.space gives H/s.
+        fut_hr = ex.submit(_fetch_json, f"{MEMPOOL_API}/v1/mining/hashrate/3d", 8)
         fut_fees = ex.submit(_fetch_json, f"{MEMPOOL_API}/v1/fees/recommended", 6)
 
         results["height"] = fut_height.result()
@@ -267,11 +269,11 @@ def _fetch_global_network() -> tuple:
     height = results["height"] if isinstance(results["height"], int) else None
     diff_val = safe_num_from_str(results["diff"])
     difficulty = float(diff_val) if diff_val else None
-    hr_val = safe_num_from_str(results["hr"])
-    hashrate = float(hr_val) * 1e9 if hr_val else None
-
-    if difficulty and (hashrate is None or hashrate == 0):
-        hashrate = difficulty * (2**32) / 600
+    mp_diff, mp_hr_ghs = mempool_mining_values(results["hr"])
+    if difficulty is None:
+        difficulty = mp_diff
+    # Same derivation (difficulty fallback + 2x sanity clamp) as the global poll.
+    difficulty, hashrate = derive_network_values(difficulty, mp_hr_ghs)
 
     _update_global("net_height", height)
     _update_global("net_diff", difficulty)

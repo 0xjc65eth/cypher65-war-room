@@ -170,6 +170,7 @@ def _base_payloads(worker=None, worker_hr=None):
         # mempool.space endpoints
         "blocks/tip/height": 857000,
         "fees/recommended": {"fastestFee": 12, "halfHourFee": 8, "hourFee": 5},
+        "mining/hashrate": {"currentHashrate": 6e20, "currentDifficulty": 126231507121868},
         # coin gecko + binance price endpoints
         "coingecko": {
             "bitcoin": {
@@ -501,17 +502,28 @@ class TestDoPollFallbacks:
         appmod = poll_env
         install_fetch(appmod, monkeypatch, _base_payloads())
         appmod._do_poll()
-        # 2º poll: blockchain.info falha → serve último valor conhecido (stale)
+        # 2º poll: blockchain.info E mempool.space falham → serve último valor
+        # conhecido (stale)
         appmod._last_valid_network["difficulty"] = 126231507121868.0
         appmod._last_valid_network["hashrate"] = 6e20
         payloads = _base_payloads()
         install_fetch(
-            appmod, monkeypatch, payloads, fail_text=("getdifficulty", "hashrate")
+            appmod, monkeypatch, payloads,
+            fail_urls=("mining/hashrate",), fail_text=("getdifficulty", "hashrate"),
         )
         appmod._do_poll()
         snap = appmod.latest_snapshot
         assert snap["network"]["stale"] is True
         assert snap["network"]["difficulty"] == 126231507121868.0
+
+    def test_blockchain_info_down_uses_mempool_difficulty(self, poll_env, monkeypatch):
+        appmod = poll_env
+        install_fetch(appmod, monkeypatch, _base_payloads(), fail_text=("getdifficulty", "hashrate"))
+        appmod._do_poll()
+        net = appmod.latest_snapshot["network"]
+        assert net["stale"] is False
+        assert net["difficulty"] == 126231507121868
+        assert net["hashrate"] == pytest.approx(6e20)
 
     def test_persist_failure_escalates_crit(self, poll_env, monkeypatch):
         appmod = poll_env

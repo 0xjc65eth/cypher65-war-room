@@ -58,6 +58,7 @@ from services.poll_compute import (
     select_primary_worker,
     dedup_workers,
     derive_network_values,
+    mempool_mining_values,
     parse_mempool_fees,
     merge_btc_quotes,
     compute_halving_countdown,
@@ -794,6 +795,11 @@ init_db()
 from services.tenant import ensure_users_schema as _ensure_users_schema
 
 _ensure_users_schema()
+
+# rental_history is read by the auto-exclusion sweep and the RENTALS panels
+# before any rental is ingested; create it at boot so a fresh DB does not log
+# "no such table" on every pass. Idempotent (CREATE TABLE IF NOT EXISTS).
+_rental_perf._ensure_history_table()
 
 # ── Observability: Sentry (env-gated) + local error-rate sampler ──────────
 # services.sentry_telemetry (Issue #176) centralizes the env-gated init:
@@ -3476,14 +3482,21 @@ def _do_poll():
     # All upstream endpoints kicked off simultaneously — wall-time becomes
     # max(latency) instead of sum(latency), removing 15s drift under slow
     # networks. Per-future exception handling isolates single-endpoint failures.
+    # Per-address endpoints are skipped (url None) without a configured
+    # address: an empty path only earns 404/405 from the pool.
+    _addr = (BTC_ADDRESS or "").strip()
     fetch_specs = [
-        ("user", f"{PARASITE_API}/user/{BTC_ADDRESS}", 10),
+        ("user", f"{PARASITE_API}/user/{_addr}" if _addr else None, 10),
         ("pool", f"{PARASITE_API}/pool-stats", 10),
-        ("account", f"{PARASITE_API}/account/{BTC_ADDRESS}", 10),
+        ("account", f"{PARASITE_API}/account/{_addr}" if _addr else None, 10),
         ("leaderboard", f"{PARASITE_API}/leaderboard?limit=100", 10),
         (
             "highest",
-            f"{PARASITE_API}/highest-diff?type=user-diffs&address={BTC_ADDRESS}&limit=30",
+            (
+                f"{PARASITE_API}/highest-diff?type=user-diffs&address={_addr}&limit=30"
+                if _addr
+                else None
+            ),
             10,
         ),
         ("net_height", f"{MEMPOOL_API}/blocks/tip/height", 6),
@@ -3529,14 +3542,15 @@ def _do_poll():
         # Cache recente — pula fetch, usa o cache existente
         fetch_specs.append(("btc", None, 0))
 
+    # Network hashrate: mempool.space /v1/mining/hashrate/3d (JSON, H/s).
+    # blockchain.info /q/hashrate went 404 (Dec 2026); its difficulty endpoint
+    # still answers and stays the primary difficulty source.
+    fetch_specs.append(("net_mining", f"{MEMPOOL_API}/v1/mining/hashrate/3d", 8))
+
     # blockchain.info /q/* endpoints return PLAIN TEXT (not JSON), so they
-    # live in a separate text-fetch fan-out below. mempool.space /v1/difficulty
-    # has been deprecated (~Oct 2024) and returns 404; blockchain.info is the
-    # most reliable public source for current_difficulty + network hashrate as
-    # of late 2024 / 2025 / 2026.
+    # live in a separate text-fetch fan-out below.
     bc_specs = [
         ("bc_diff", "https://blockchain.info/q/getdifficulty", 8),
-        ("bc_hashrate", "https://blockchain.info/q/hashrate", 8),
     ]
     bc_results = {key: None for key, _, _ in bc_specs}
 
@@ -3591,8 +3605,11 @@ def _do_poll():
     network_height_data = results["net_height"]
     # blockchain.info is the primary source for difficulty + hashrate (mempool.space
     # /v1/difficulty was deprecated Oct 2024 and always returns 404).
+    mp_diff_val, mp_hashrate_ghs = mempool_mining_values(results.get("net_mining"))
     bc_diff_val = safe_num_from_str(bc_results.get("bc_diff"))
-    bc_hashrate_val = safe_num_from_str(bc_results.get("bc_hashrate"))
+    if bc_diff_val is None:
+        bc_diff_val = mp_diff_val
+    bc_hashrate_val = mp_hashrate_ghs
     network_height = (
         network_height_data if isinstance(network_height_data, int) else None
     )

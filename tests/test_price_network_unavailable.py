@@ -52,3 +52,41 @@ def test_legacy_console_labels_distinguish_failure_from_waiting():
     assert "preço não informado" not in src
     built = (Path(__file__).resolve().parents[1] / "static/app.js").read_text()
     assert "fonte BTC indisponível · sem cache" in built
+
+
+def test_rental_history_exists_after_boot():
+    import app as app_module
+
+    conn = app_module.get_db()
+    try:
+        row = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='rental_history'"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row is not None
+
+
+def test_global_poll_skips_address_endpoints_without_an_address(monkeypatch):
+    import app as app_module
+
+    seen = []
+
+    def _fake_json(url, timeout=10):
+        seen.append(url)
+        raise RuntimeError("offline")
+
+    import services.state as state
+
+    # monkeypatch restores these objects even though _do_poll reassigns them.
+    monkeypatch.setattr(app_module, "latest_snapshot", app_module.latest_snapshot)
+    monkeypatch.setattr(state, "latest_snapshot", state.latest_snapshot)
+    monkeypatch.setattr(app_module, "BTC_ADDRESS", "")
+    monkeypatch.setattr(app_module, "fetch_json", _fake_json)
+    monkeypatch.setattr(app_module, "fetch_text", lambda url, timeout=8: None)
+    try:
+        app_module._do_poll()
+    except Exception:
+        pass
+    assert seen, "poll should still fetch global endpoints"
+    assert not any("/user/" in u or "/account/" in u or "address=" in u for u in seen)

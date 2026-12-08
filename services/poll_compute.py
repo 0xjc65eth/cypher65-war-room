@@ -94,6 +94,26 @@ def derive_network_values(bc_diff_val, bc_hashrate_val):
     return current_difficulty, net_hashrate
 
 
+def mempool_mining_values(payload):
+    """(difficulty, hashrate_ghs) from mempool.space /api/v1/mining/hashrate/3d.
+
+    blockchain.info /q/hashrate went 404, so mempool.space is the hashrate
+    source. Its ``currentHashrate`` is H/s; it is returned in GH/s so it feeds
+    derive_network_values unchanged. Missing or non-positive values are None.
+    """
+    if not isinstance(payload, dict):
+        return None, None
+
+    def _pos(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value) if math.isfinite(value) and value > 0 else None
+
+    difficulty = _pos(payload.get("currentDifficulty"))
+    hashrate_hs = _pos(payload.get("currentHashrate"))
+    return difficulty, (hashrate_hs / 1e9 if hashrate_hs is not None else None)
+
+
 def _effective_btc_per_th_per_day(
     net_hr, blocks_per_day, reward_per_block, pool_fee_pct, orphan_pct
 ):
