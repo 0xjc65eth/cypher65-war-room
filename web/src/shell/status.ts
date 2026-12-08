@@ -81,7 +81,7 @@ export interface MachineReading {
 }
 
 /** As máquinas têm hashrate > 0 com telemetria em dia (mesmo limite da faixa). */
-function machinesHashing(m: MachineReading | undefined, nowMs: number): boolean {
+export function machinesHashing(m: MachineReading | undefined, nowMs: number): boolean {
   if (!m || m.hs === null || m.hs <= 0) return false;
   return freshness(m.observedAtSec, nowMs, STALE_AFTER_SEC).state === 'live';
 }

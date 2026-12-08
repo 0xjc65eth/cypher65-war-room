@@ -6,6 +6,7 @@ import { countStates, newestTelemetryTs } from '../mission/model';
 import { findSection } from '../nav/registry';
 import { CommandPalette } from './CommandPalette';
 import { ModuleNav, type NavBadge } from './ModuleNav';
+import { EnlaceFigure } from '../figures/EnlaceFigure';
 import { MissionControl } from '../mission/MissionControl';
 import { PendingSection } from './PendingSection';
 import { SectionTabs, panelId, tabId } from './SectionTabs';
@@ -130,6 +131,8 @@ export function Shell() {
               >
                 {found.module.id === 'equipamentos' && found.section.id === 'telemetria' ? (
                   <MissionControl nowMs={nowMs} />
+                ) : found.module.id === 'painel' && found.section.id === 'console' ? (
+                  <EnlaceFigure status={status} machines={machines} nowMs={nowMs} />
                 ) : (
                   <PendingSection module={found.module} section={found.section} />
                 )}
