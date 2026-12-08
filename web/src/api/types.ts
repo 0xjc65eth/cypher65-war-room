@@ -5,11 +5,14 @@ export interface SnapshotNetwork {
   difficulty: number | null;
   hashrate: number | null;
   stale: boolean;
+  /** Alguns caminhos do poller marcam cache com _stale (39b-dashboard.js lê os dois). */
+  _stale?: boolean;
 }
 
 export interface SnapshotBtcPrice {
   usd: number | null;
   stale: boolean;
+  _stale?: boolean;
 }
 
 export interface Snapshot {
@@ -30,4 +33,10 @@ export interface Snapshot {
   axe_fleet?: Array<Record<string, unknown>>;
   network: SnapshotNetwork;
   btc_price: SnapshotBtcPrice;
+  /**
+   * Presente só para tenants nomeados (routes/dashboard_routes.py api_snapshot):
+   * a resposta não traz worker/all_workers, que são do operador.
+   */
+  tenant_scope?: string;
+  data_scope?: string;
 }

@@ -1,25 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useSnapshot } from '../api/useSnapshot';
+import { SectionView } from '../modules/sections';
 import { findSection } from '../nav/registry';
 import { CommandPalette } from './CommandPalette';
 import { ModuleNav } from './ModuleNav';
-import { PendingSection } from './PendingSection';
 import { SectionTabs, panelId, tabId } from './SectionTabs';
 import { StatusStrip } from './StatusStrip';
 import { TopBar } from './TopBar';
-import { deriveStatus } from './status';
+import { ClockProvider } from './clock';
 import './Shell.css';
-
-/** Relógio de 1 s: Reading só recalcula a idade ao renderizar. */
-function useNow(intervalMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
-  }, [intervalMs]);
-  return now;
-}
 
 function isEditable(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
@@ -40,7 +30,6 @@ function NotFound() {
 
 export function Shell() {
   const { moduleId = '', sectionId } = useParams();
-  const nowMs = useNow();
   const { data, error, lastOkAtMs } = useSnapshot();
   const [cmdOpen, setCmdOpen] = useState(false);
   const cmdButtonRef = useRef<HTMLButtonElement>(null);
@@ -61,45 +50,48 @@ export function Shell() {
   }, []);
 
   const found = findSection(moduleId, sectionId);
-  const status = deriveStatus(data, nowMs, { connectionError: error != null });
+  const connectionError = error != null;
 
+  // O relógio de 1 s fica no ClockProvider: só TopBar, StatusStrip e leituras
+  // com idade (useNowMs) redesenham a cada tick, não o Shell inteiro.
   return (
-    <div className="shell">
-      <TopBar
-        module={found?.module}
-        section={found?.section}
-        snapshotTs={data?.ts}
-        hasData={data != null}
-        connectionError={error != null}
-        lastOkAtMs={lastOkAtMs}
-        nowMs={nowMs}
-        onOpenCommand={() => setCmdOpen(true)}
-        commandButtonRef={cmdButtonRef}
-      />
-      <StatusStrip model={status} nowMs={nowMs} />
-      <div className="shell__body">
-        <ModuleNav />
-        <main className="main">
-          {found ? (
-            <>
-              <h1 className="main__title">{found.module.label}</h1>
-              <SectionTabs module={found.module} activeId={found.section.id} />
-              <div
-                className="main__panel"
-                role="tabpanel"
-                id={panelId(found.module.id, found.section.id)}
-                aria-labelledby={tabId(found.module.id, found.section.id)}
-                tabIndex={0}
-              >
-                <PendingSection module={found.module} section={found.section} />
-              </div>
-            </>
-          ) : (
-            <NotFound />
-          )}
-        </main>
+    <ClockProvider>
+      <div className="shell">
+        <TopBar
+          module={found?.module}
+          section={found?.section}
+          snapshotTs={data?.ts}
+          hasData={data != null}
+          connectionError={connectionError}
+          lastOkAtMs={lastOkAtMs}
+          onOpenCommand={() => setCmdOpen(true)}
+          commandButtonRef={cmdButtonRef}
+        />
+        <StatusStrip snapshot={data} connectionError={connectionError} />
+        <div className="shell__body">
+          <ModuleNav />
+          <main className="main">
+            {found ? (
+              <>
+                <h1 className="main__title">{found.module.label}</h1>
+                <SectionTabs module={found.module} activeId={found.section.id} />
+                <div
+                  className="main__panel"
+                  role="tabpanel"
+                  id={panelId(found.module.id, found.section.id)}
+                  aria-labelledby={tabId(found.module.id, found.section.id)}
+                  tabIndex={0}
+                >
+                  <SectionView module={found.module} section={found.section} />
+                </div>
+              </>
+            ) : (
+              <NotFound />
+            )}
+          </main>
+        </div>
+        <CommandPalette open={cmdOpen} onClose={closeCommand} />
       </div>
-      <CommandPalette open={cmdOpen} onClose={closeCommand} />
-    </div>
+    </ClockProvider>
   );
 }

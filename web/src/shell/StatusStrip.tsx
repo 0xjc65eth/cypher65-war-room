@@ -1,10 +1,12 @@
+import type { Snapshot } from '../api/types';
 import { formatAge } from '../telemetry/freshness';
 import { Reading } from '../ui/Reading';
-import type { Sourced, StatusModel, Verdict } from './status';
+import { useNowMs } from './clock';
+import { deriveStatus, type Sourced, type Verdict } from './status';
 
 export interface StatusStripProps {
-  model: StatusModel;
-  nowMs: number;
+  snapshot: Snapshot | undefined;
+  connectionError: boolean;
 }
 
 const VERDICT_TONE: Record<Verdict, 'ok' | 'warn' | 'down' | 'neutral'> = {
@@ -17,7 +19,10 @@ const VERDICT_TONE: Record<Verdict, 'ok' | 'warn' | 'down' | 'neutral'> = {
   Ocioso: 'warn',
 };
 
-export function StatusStrip({ model, nowMs }: StatusStripProps) {
+export function StatusStrip({ snapshot, connectionError }: StatusStripProps) {
+  // Veredito, temperatura máxima e idade da última share dependem do relógio.
+  const nowMs = useNowMs();
+  const model = deriveStatus(snapshot, nowMs, { connectionError });
   // Cada leitura carrega o horário e a marca de reserva da própria fonte.
   const meta = (r: Sourced<unknown>) => ({
     observedAtSec: r.observedAtSec,

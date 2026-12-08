@@ -2,7 +2,7 @@
 
 > Gerado por `scripts/gen_v3_parity.py` — não edite à mão. Para regenerar: `python scripts/gen_v3_parity.py > docs/V3_PARITY.md`.
 
-Uma linha por função do dashboard legado (`/`) e das páginas separadas; o status v3 de toda linha nasce como `falta` e evolui para `feito` e `testado` conforme o frontend `/v3` alcança a paridade (spec §10).
+Uma linha por função do dashboard legado (`/`) e das páginas separadas; o status v3 de toda linha nasce como `falta` e evolui para `feito` e `testado` conforme o frontend `/v3` alcança a paridade (spec §10). O status vem de `V3_STATUS` no gerador.
 
 **Regra de seções de documentação:** `<section>` com a classe `doc-section` (as 13 subseções `docs-*` dentro de `#section-docs`) é documentação e não gera linha, exceto quando é `legacyAnchor` de uma seção v3 em `web/src/nav/registry.ts` (tipo `documentação`); `#section-docs` em si (módulo `docs`) gera uma linha. Toda outra `<section>` do `dashboard.html`, inclusive as aninhadas e as sem `id`, gera uma linha (tipo `painel`).
 

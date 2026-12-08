@@ -51,6 +51,14 @@ ROWS_RULE = (
 
 KIND_ORDER = ("painel", "modal", "elemento", "documentação")
 
+# Status v3 por linha (spec §10): id da linha -> "feito" | "testado". Toda linha
+# ausente daqui é "falta". Mantido no gerador (e não à mão no .md) para que
+# regenerar a lista não apague o progresso.
+# - operation-console segue "falta": a fase 2, fatia 1 migrou só a visão pela
+#   pool (/v3/painel/console, tests/e2e-v3/painel.spec.js); telemetria local,
+#   histórico por equipamento, filtro e avisos continuam só no legado.
+V3_STATUS: dict[str, str] = {}
+
 _VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
 _API_RE = re.compile(r"/api/[A-Za-z0-9_\-./]*[A-Za-z0-9_\-]")
 
@@ -380,7 +388,8 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
         "",
         "Uma linha por função do dashboard legado (`/`) e das páginas separadas; "
         "o status v3 de toda linha nasce como `falta` e evolui para `feito` e `testado` "
-        "conforme o frontend `/v3` alcança a paridade (spec §10).",
+        "conforme o frontend `/v3` alcança a paridade (spec §10). O status vem de `V3_STATUS` "
+        "no gerador.",
         "",
         f"**Regra de seções de documentação:** {DOCS_RULE}",
         "",
@@ -411,7 +420,8 @@ def render_markdown(panels, pages, specs, routes, docs_excluded: int | None = No
         mods = ", ".join(p["modules"]) if p["modules"] else "—"
         out.append("| " + " | ".join([
             _cell(mods), p.get("kind", "painel"), _cell(func), f"`{_cell(origin)}`", _code_list(p.get("apis", [])),
-            _code_list(_specs_for_panel(p, specs)), _v3_cell(p["id"], registry), "falta"]) + " |")
+            _code_list(_specs_for_panel(p, specs)), _v3_cell(p["id"], registry),
+            V3_STATUS.get(p["id"], "falta") if p["id"] else "falta"]) + " |")
     for pg in pages:
         out.append("| " + " | ".join([
             "página separada", "página", _cell(pg["title"]), f"`{_cell(pg['file'])}`", _code_list(pg.get("apis", [])),

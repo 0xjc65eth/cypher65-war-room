@@ -8,3 +8,4 @@
 .reading--stale .reading__state { color: var(--amber); }
 .reading--unknown .reading__state { color: var(--text-muted); }
 .reading--none .reading__state { color: var(--text-muted); }
+.reading__note { margin-top: 2px; font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
