@@ -40,7 +40,7 @@ function renderAt(path = '/v3/painel/console') {
 
 const quotes = () => screen.getByRole('region', { name: 'Cotações' });
 const kpis = () => screen.getByRole('region', { name: 'Worker' });
-const table = () => screen.getByRole('table', { name: /Workers da pool/ });
+const table = () => screen.getByRole('table', { name: /Workers da pool|Worker selecionado/ });
 const bodyRows = () => within(table()).getAllByRole('row').slice(1);
 const numberOf = (el: HTMLElement) => el.querySelector('.reading__number')?.textContent;
 const readingOf = (region: HTMLElement, label: string) => {
@@ -134,6 +134,22 @@ describe('PainelConsole', () => {
     expect(screen.getByText(/Nenhum worker para mostrar/)).toHaveTextContent(/primeiro snapshot/);
     expect(screen.queryByRole('table')).toBeNull();
   });
+
+  for (const [label, worker] of [
+    ['healthy', { name: 'rig-a', hashrate: 1.2e12, lastSubmission: NOW_S - 30 }],
+    ['fallback', { name: 'rig-a', hashrate: 1.2e12, lastSubmission: NOW_S - 30, _stale: true }],
+  ] as const) {
+    it(`empty all_workers with a selected worker (${label}): the row is labelled as the selected worker, never a pool count`, () => {
+      mock({ data: snap({ worker: { ...worker }, all_workers: [] }), lastOkAtMs: T0 });
+      renderAt();
+      const caption = table().querySelector('caption');
+      expect(caption).toHaveTextContent(/^Worker selecionado/);
+      expect(caption).not.toHaveTextContent(/·\s*1/);
+      expect(caption).toHaveTextContent(label === 'fallback' ? /reserva/ : /não listou workers/);
+      expect(bodyRows()).toHaveLength(1);
+      expect(readingOf(kpis(), 'Workers observados').querySelector('.reading__number')?.textContent).toBe('—');
+    });
+  }
 
   it('renders 200 rows', () => {
     const many = Array.from({ length: 200 }, (_, i) => ({ id: `w${i}`, name: `worker-${i}`, hashrate: (i + 1) * 1e9 }));

@@ -92,7 +92,7 @@ function WorkerTableRow({ w }: { w: WorkerRow }) {
   );
 }
 
-function WorkerTable({ rows }: { rows: WorkerRow[] }) {
+function WorkerTable({ rows, selectedNote }: { rows: WorkerRow[]; selectedNote: string | null | undefined }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'hashrate', dir: 'desc' });
   const choose = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: DEFAULT_DIR[key] }));
@@ -100,7 +100,13 @@ function WorkerTable({ rows }: { rows: WorkerRow[] }) {
   return (
     <table className="wtable">
       <caption className="wtable__caption">
-        Workers da pool <span className="wtable__count">· {rows.length}</span>
+        {selectedNote === undefined ? (
+          <>
+            Workers da pool <span className="wtable__count">· {rows.length}</span>
+          </>
+        ) : (
+          <>Worker selecionado{selectedNote ? ` · ${selectedNote}` : ''}</>
+        )}
       </caption>
       <thead>
         <tr>
@@ -164,7 +170,10 @@ export function PainelConsole() {
           {model.unnamedWorkers > 0 ? ` ${model.unnamedWorkers} worker(s) sem nome não aparecem na tabela.` : ''}
         </p>
         {model.workers.length ? (
-          <WorkerTable rows={model.workers} />
+          <WorkerTable
+            rows={model.workers}
+            selectedNote={model.workersSource === 'selected' ? model.workersSourceNote : undefined}
+          />
         ) : (
           <p className="painel__empty">Nenhum worker para mostrar: {model.workersEmptyReason}.</p>
         )}

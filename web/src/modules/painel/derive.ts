@@ -46,6 +46,13 @@ export interface PainelModel {
   workersEmptyReason: string | null;
   /** Entradas de all_workers sem nome nem id (o legado também as omite). */
   unnamedWorkers: number;
+  /**
+   * Origem das linhas: 'pool' (all_workers) ou 'selected' (lista vazia, só o
+   * worker selecionado, como no legado). null quando não há linhas.
+   */
+  workersSource: 'pool' | 'selected' | null;
+  /** Com 'selected': por que a lista da pool não está aqui (nunca uma contagem). */
+  workersSourceNote: string | null;
 }
 
 export interface DerivePainelOptions {
@@ -90,6 +97,8 @@ function emptyModel(lastKnown: boolean): PainelModel {
     workers: [],
     workersEmptyReason: lastKnown ? 'nenhuma resposta do servidor ainda' : 'aguardando o primeiro snapshot',
     unnamedWorkers: 0,
+    workersSource: null,
+    workersSourceNote: null,
   };
 }
 
@@ -206,9 +215,14 @@ export function derivePainel(snap: Snapshot | undefined, opts: DerivePainelOptio
     if (n === null) unnamedWorkers += 1;
     else workers.push(toRow(w, `${n}#${i}`, n));
   });
-  // Legado: sem lista, mostra a linha do worker selecionado (marcada se em reserva).
+  let workersSource: PainelModel['workersSource'] = workers.length ? 'pool' : null;
+  let workersSourceNote: string | null = null;
+  // Legado: sem lista, mostra a linha do worker selecionado (marcada se em
+  // reserva). Rotulada como tal, para não parecer uma contagem da pool.
   if (!workers.length && unnamedWorkers === 0 && worker) {
     workers.push(toRow(worker, 'selected-worker', name ?? 'Worker selecionado'));
+    workersSource = 'selected';
+    workersSourceNote = count.reason;
   }
 
   let workersEmptyReason: string | null = null;
@@ -218,7 +232,7 @@ export function derivePainel(snap: Snapshot | undefined, opts: DerivePainelOptio
       : (outOfScope ?? count.reason ?? 'a pool não listou workers neste snapshot');
   }
 
-  return { cotacoes, kpis, workers, workersEmptyReason, unnamedWorkers };
+  return { cotacoes, kpis, workers, workersEmptyReason, unnamedWorkers, workersSource, workersSourceNote };
 }
 
 export type SortKey = 'name' | 'hashrate' | 'lastShare';

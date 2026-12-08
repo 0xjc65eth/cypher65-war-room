@@ -46,6 +46,8 @@ describe('derivePainel — happy path', () => {
     ]);
     expect(m.workers.every((w) => w.observedAtSec === NOW_S - 5 && !w.forceStale)).toBe(true);
     expect(m.workersEmptyReason).toBeNull();
+    expect(m.workersSource).toBe('pool');
+    expect(m.workersSourceNote).toBeNull();
   });
 });
 
@@ -77,6 +79,8 @@ describe('derivePainel — Review Focus', () => {
     // legado: sem lista, a linha do worker selecionado aparece, marcada como reserva
     expect(m.workers).toHaveLength(1);
     expect(m.workers[0]).toMatchObject({ name: 'rig-a', forceStale: true });
+    expect(m.workersSource).toBe('selected');
+    expect(m.workersSourceNote).toMatch(/reserva/);
   });
   it('2. network.stale / pool.stale force stale even with a fresh snapshot ts', () => {
     const net = derivePainel(snap({ network: { height: 900000, difficulty: 1.2e14, hashrate: null, stale: true } }));
@@ -105,8 +109,11 @@ describe('derivePainel — Review Focus', () => {
   });
   it('5. 0, 1 and 200 rows; long names are kept whole', () => {
     expect(derivePainel(snap({ worker: null, all_workers: [] })).workers).toHaveLength(0);
-    // legado: lista vazia com worker selecionado -> a linha dele, não uma tabela vazia
-    expect(derivePainel(snap({ all_workers: [] })).workers.map((w) => w.id)).toEqual(['selected-worker']);
+    // legado: lista vazia com worker selecionado -> a linha dele, marcada como tal
+    const sel = derivePainel(snap({ all_workers: [] }));
+    expect(sel.workers.map((w) => w.id)).toEqual(['selected-worker']);
+    expect(sel.workersSource).toBe('selected');
+    expect(sel.workersSourceNote).toMatch(/não listou workers/);
     expect(derivePainel(snap({ all_workers: [{ name: 'só-um', hashrate: 1 }] })).workers).toHaveLength(1);
     const many = Array.from({ length: 200 }, (_, i) => ({ id: `w${i}`, name: `worker-${i}`, hashrate: i * 1e9 }));
     const m = derivePainel(snap({ all_workers: many }));
