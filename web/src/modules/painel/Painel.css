@@ -70,8 +70,8 @@
 .wtable__value { display: block; color: var(--text); }
 .wtable__unit { color: var(--text-muted); }
 .wtable__state { display: block; font-size: 0.6875rem; font-weight: 700; color: var(--text-muted); }
-.wtable__state--live { color: var(--green); }
 .wtable__state--stale { color: var(--amber); }
+.wtable__share--old .wtable__value { color: var(--amber); }
 
 @media (max-width: 479px) {
   .wtable { font-size: 0.75rem; }

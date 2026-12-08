@@ -19,7 +19,7 @@ Uma linha por função do dashboard legado (`/`) e das páginas separadas; o sta
 
 | Módulo | Tipo | Função | Origem | Rotas de API | Spec legado | Seção v3 | Status v3 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| dashboard | painel | operation-console | `dashboard.html#operation-console` | `/api/axe-fleet/devices` | `accessibility.spec.js`<br>`auth.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`live-mining.spec.js`<br>`pause-resume-agent.spec.js`<br>`restart-agent.spec.js`<br>`terminal-console.spec.js`<br>`topbar-responsive.spec.js` | `painel/console`<br>`painel/cotacoes` | feito |
+| dashboard | painel | operation-console | `dashboard.html#operation-console` | `/api/axe-fleet/devices` | `accessibility.spec.js`<br>`auth.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`live-mining.spec.js`<br>`pause-resume-agent.spec.js`<br>`restart-agent.spec.js`<br>`terminal-console.spec.js`<br>`topbar-responsive.spec.js` | `painel/console`<br>`painel/cotacoes` | falta |
 | dashboard | painel | Cotações | `dashboard.html (seção sem id: .console-market-strip)` | — | — | — | falta |
 | dashboard | painel | .console-performance | `dashboard.html (seção sem id: .console-performance)` | — | — | — | falta |
 | dashboard | painel | Contexto da rede Bitcoin | `dashboard.html (seção sem id: .console-market-strip)` | — | — | — | falta |

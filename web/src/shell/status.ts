@@ -68,7 +68,10 @@ export function maxFleetTemperature(fleet: unknown, nowMs: number): { value: num
   return best;
 }
 
-/** A pool/worker sinalizou dado de reserva: worker.stale/_stale ou pool.stale/_stale. */
+/**
+ * O worker veio do fallback do poller (worker.stale/_stale). Só o worker: a
+ * faixa usa este critério; o Painel soma pool.stale/_stale à parte (derive.ts).
+ */
 export function workerSourceStale(snap: Snapshot): boolean {
   const flagged = (v: unknown) => isObject(v) && (v.stale === true || v._stale === true);
   return flagged(snap.worker);

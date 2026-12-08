@@ -46,8 +46,11 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     const first = row(page, 'e2e-test-worker');
     await expect(first).toContainText('1.25 TH/s');
     await expect(first).toContainText(/há [2-5]\d s/);
-    await expect(first).toContainText('ao vivo');
-    await expect(row(page, 'e2e-test-worker-2')).toContainText('há 6 min');
+    await expect(first).toContainText('da pool · ');
+    await expect(first).not.toContainText('sem share recente');
+    const second = row(page, 'e2e-test-worker-2');
+    await expect(second.getByRole('cell').nth(1)).toHaveText('há 6 minsem share recente');
+    await expect(table(page).getByText('ao vivo', { exact: true })).toHaveCount(0);
     await expect(panel(page).getByText('ao vivo', { exact: true }).first()).toBeVisible();
     expect(writes).toEqual([]);
     expect(await cspViolations(page)).toEqual([]);

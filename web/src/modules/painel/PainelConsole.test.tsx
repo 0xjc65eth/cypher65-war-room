@@ -81,9 +81,19 @@ describe('PainelConsole', () => {
     expect(rows[0]).toHaveTextContent('rig-a');
     expect(rows[0]).toHaveTextContent('1.20 TH/s');
     expect(rows[0]).toHaveTextContent('há 30 s');
-    expect(rows[0]).toHaveTextContent('ao vivo');
+    expect(rows[0]).toHaveTextContent('da pool · há 5 s');
+    expect(rows[0]).not.toHaveTextContent('sem share recente');
     expect(rows[1]).toHaveTextContent('rig-b');
-    expect(rows[1]).toHaveTextContent('há 6 min');
+    // a linha nunca diz "ao vivo": o snapshot fresco não prova que o worker minera
+    for (const row of rows) {
+      expect(row).not.toHaveTextContent('ao vivo');
+      expect(row.querySelector('.wtable__state--live')).toBeNull();
+    }
+    // última share de 6 min (> 150 s): âmbar, com texto
+    const share = rows[1].querySelectorAll('td')[1];
+    expect(share).toHaveTextContent('há 6 min');
+    expect(share).toHaveTextContent('sem share recente');
+    expect(share).toHaveClass('wtable__share--old');
   });
 
   it('pool.stale marks worker KPIs and rows stale even with a fresh snapshot ts', () => {

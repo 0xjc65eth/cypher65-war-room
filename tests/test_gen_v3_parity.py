@@ -432,7 +432,7 @@ def test_v3_status_overrides_only_listed_rows():
     assert others and all(ln.endswith("| falta |") for ln in others)
 
 
-def test_operation_console_is_feito_in_v3_status():
-    # Fase 2, fatia 1: console do Painel (visão pela pool, somente leitura) com
-    # tests/e2e-v3/painel.spec.js. "testado" fica para a revisão humana.
-    assert gen.V3_STATUS.get("operation-console") == "feito"
+def test_operation_console_stays_falta_until_fleet_view_is_migrated():
+    # Fase 2, fatia 1 migrou só a visão pela pool; telemetria local, histórico,
+    # filtro e avisos seguem no legado: "feito" seria exagero.
+    assert "operation-console" not in gen.V3_STATUS

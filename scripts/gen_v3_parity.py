@@ -54,13 +54,10 @@ KIND_ORDER = ("painel", "modal", "elemento", "documentação")
 # Status v3 por linha (spec §10): id da linha -> "feito" | "testado". Toda linha
 # ausente daqui é "falta". Mantido no gerador (e não à mão no .md) para que
 # regenerar a lista não apague o progresso.
-# - operation-console: fase 2, fatia 1 — console do Painel em /v3/painel/console
-#   (visão pela pool, somente leitura; telemetria local, histórico e ações
-#   seguem no legado) com tests/e2e-v3/painel.spec.js. "testado" fica para a
-#   revisão humana.
-V3_STATUS: dict[str, str] = {
-    "operation-console": "feito",
-}
+# - operation-console segue "falta": a fase 2, fatia 1 migrou só a visão pela
+#   pool (/v3/painel/console, tests/e2e-v3/painel.spec.js); telemetria local,
+#   histórico por equipamento, filtro e avisos continuam só no legado.
+V3_STATUS: dict[str, str] = {}
 
 _VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
 _API_RE = re.compile(r"/api/[A-Za-z0-9_\-./]*[A-Za-z0-9_\-]")

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSnapshot } from '../../api/useSnapshot';
 import { useNowMs } from '../../shell/clock';
-import { formatAge, freshness } from '../../telemetry/freshness';
+import { STALE_AFTER_SEC, formatAge, freshness } from '../../telemetry/freshness';
 import { Reading, readingState } from '../../ui/Reading';
 import { DEFAULT_DIR, derivePainel, sortWorkers, type PainelReading, type SortDir, type SortKey, type WorkerRow } from './derive';
 import './Painel.css';
@@ -59,6 +59,12 @@ const COLUMNS: { key: SortKey; label: string; numeric: boolean }[] = [
 
 const ARIA_SORT: Record<SortDir, 'ascending' | 'descending'> = { asc: 'ascending', desc: 'descending' };
 
+/**
+ * Linha da tabela. O hashrate é o último valor que a pool informou no snapshot:
+ * nunca "ao vivo" nem verde (o snapshot fresco não prova que o worker está
+ * minerando). A última share tem frescor próprio: acima de STALE_AFTER_SEC
+ * (150 s, o mesmo limite do resto da interface) fica em âmbar, com texto.
+ */
 function WorkerTableRow({ w }: { w: WorkerRow }) {
   const nowMs = useNowMs();
   const st = readingState({
@@ -68,7 +74,12 @@ function WorkerTableRow({ w }: { w: WorkerRow }) {
     forceStale: w.forceStale,
     lastKnown: w.lastKnown,
   });
+  const source =
+    st.state === 'live'
+      ? { tone: 'neutral', text: `da pool · ${formatAge(st.ageSec)}` }
+      : { tone: st.state, text: st.text };
   const shareAge = w.lastShareAtSec == null ? null : freshness(w.lastShareAtSec, nowMs).ageSec;
+  const shareOld = shareAge != null && shareAge > STALE_AFTER_SEC;
   return (
     <tr>
       <th scope="row" className="wtable__name">
@@ -85,9 +96,18 @@ function WorkerTableRow({ w }: { w: WorkerRow }) {
             '—'
           )}
         </span>
-        <span className={`wtable__state wtable__state--${st.state}`}>{st.text}</span>
+        <span className={`wtable__state wtable__state--${source.tone}`}>{source.text}</span>
       </td>
-      <td className="wtable__num">{shareAge == null ? '—' : formatAge(shareAge)}</td>
+      <td className={`wtable__num${shareOld ? ' wtable__share--old' : ''}`}>
+        {shareAge == null ? (
+          '—'
+        ) : (
+          <>
+            <span className="wtable__value">{formatAge(shareAge)}</span>
+            {shareOld ? <span className="wtable__state wtable__state--stale">sem share recente</span> : null}
+          </>
+        )}
+      </td>
     </tr>
   );
 }
