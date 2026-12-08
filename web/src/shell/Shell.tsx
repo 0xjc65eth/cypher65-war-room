@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { useActiveAlerts, useFleetHealth } from '../api/fleet';
 import { useSnapshot } from '../api/useSnapshot';
+import { countStates, newestTelemetryTs } from '../mission/model';
 import { findSection } from '../nav/registry';
 import { CommandPalette } from './CommandPalette';
-import { ModuleNav } from './ModuleNav';
+import { ModuleNav, type NavBadge } from './ModuleNav';
 import { MissionControl } from '../mission/MissionControl';
 import { PendingSection } from './PendingSection';
 import { SectionTabs, panelId, tabId } from './SectionTabs';
@@ -11,6 +13,7 @@ import { StatusBar } from './StatusBar';
 import { StatusStrip } from './StatusStrip';
 import { TopBar } from './TopBar';
 import { deriveStatus } from './status';
+import { sessionUsername } from './account';
 import './Shell.css';
 
 /** Relógio de 1 s: Reading só recalcula a idade ao renderizar. */
@@ -30,7 +33,9 @@ function isEditable(el: EventTarget | null): boolean {
 
 function scopeText(tenantScope: string | null | undefined, hasData: boolean): string {
   if (!hasData) return 'conta: —';
-  return tenantScope ? `conta ${String(tenantScope).slice(0, 8)}` : 'conta: operador';
+  if (!tenantScope) return 'conta: operador';
+  // O nome vem do token da sessão; sem ele, o id curto da conta.
+  return `conta ${sessionUsername() ?? String(tenantScope).slice(0, 8)}`;
 }
 
 function NotFound() {
@@ -68,12 +73,34 @@ export function Shell() {
   }, []);
 
   const found = findSection(moduleId, sectionId);
-  const status = deriveStatus(data, nowMs, { connectionError: error != null });
+  // Mesma query do MissionControl (react-query deduplica): a faixa compara máquinas com a pool.
+  const fleet = useFleetHealth();
+  // Sem máquinas na conta, a soma não é uma leitura: 0 H/s seria inventado.
+  const machines = fleet.data?.device_health?.length
+    ? {
+        hs: fleet.data.fleet_stats?.total_hashrate_hs ?? null,
+        observedAtSec: newestTelemetryTs(fleet.data.device_health ?? []),
+      }
+    : undefined;
+  const status = deriveStatus(data, nowMs, { connectionError: error != null, machines });
+  const alerts = useActiveAlerts();
+  const badges: Record<string, NavBadge> = {};
+  const alertCount = alerts.data?.alerts?.length ?? 0;
+  if (alertCount > 0) badges.alertas = { count: alertCount, label: `${alertCount} alertas ativos`, tone: 'down' };
+  if (fleet.data) {
+    const c = countStates(fleet.data.device_health ?? []);
+    const attention = c.warn + c.down;
+    if (attention > 0)
+      badges.equipamentos = { count: attention, label: `${attention} máquinas em atenção ou offline`, tone: 'warn' };
+  }
   const scopeLabel = scopeText(data?.tenant_scope, data != null);
 
   return (
     <div className="shell">
-      <ModuleNav scopeLabel={scopeLabel} />
+      <a className="skip-link" href="#conteudo">
+        Pular para o conteúdo
+      </a>
+      <ModuleNav scopeLabel={scopeLabel} badges={badges} />
       <div className="shell__content">
       <TopBar
         module={found?.module}
@@ -87,7 +114,7 @@ export function Shell() {
         commandButtonRef={cmdButtonRef}
       />
       <StatusStrip model={status} nowMs={nowMs} />
-        <main className="main">
+        <main className="main" id="conteudo" tabIndex={-1}>
           {found ? (
             <>
               <h1 className="main__title">{found.module.label}</h1>

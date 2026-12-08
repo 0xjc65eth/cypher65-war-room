@@ -2,7 +2,14 @@ import { Link, NavLink } from 'react-router';
 import { GROUP_LABELS, GROUP_ORDER, MODULES } from '../nav/registry';
 import { ModuleIcon } from './icons';
 
-export function ModuleNav({ scopeLabel }: { scopeLabel?: string }) {
+export interface NavBadge {
+  count: number;
+  /** Texto lido pelo leitor de tela, ex.: "3 alertas ativos". */
+  label: string;
+  tone: 'warn' | 'down';
+}
+
+export function ModuleNav({ scopeLabel, badges = {} }: { scopeLabel?: string; badges?: Record<string, NavBadge> }) {
   return (
     <aside className="side">
       <Link className="side__brand" to="/painel">
@@ -24,6 +31,12 @@ export function ModuleNav({ scopeLabel }: { scopeLabel?: string }) {
                   <NavLink className="modnav__link" to={`/${m.id}`}>
                     <ModuleIcon id={m.id} />
                     {m.label}
+                    {badges[m.id] && badges[m.id].count > 0 ? (
+                      <span className={`modnav__badge modnav__badge--${badges[m.id].tone}`}>
+                        <span aria-hidden="true">{badges[m.id].count}</span>
+                        <span className="sr-only">{badges[m.id].label}</span>
+                      </span>
+                    ) : null}
                   </NavLink>
                 </li>
               ))}

@@ -75,8 +75,8 @@ it('utcClock formats HH:MM:SS in UTC', () => {
 it('formatPower scales W → kW → MW and keeps missing as null', async () => {
   const { formatPower } = await import('./model');
   expect(formatPower(92.6)).toEqual({ value: '93', unit: 'W' });
-  expect(formatPower(1278181)).toEqual({ value: '1278.2', unit: 'kW' });
-  expect(formatPower(12_500_000)).toEqual({ value: '12.50', unit: 'MW' });
+  expect(formatPower(1278181)).toEqual({ value: '1.278,2', unit: 'kW' });
+  expect(formatPower(12_500_000)).toEqual({ value: '12,50', unit: 'MW' });
   expect(formatPower(null)).toBeNull();
 });
 
