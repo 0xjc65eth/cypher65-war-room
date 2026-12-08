@@ -194,3 +194,40 @@ def test_app_fleet_alerts_persist_per_tenant_and_only_notify_operator(monkeypatc
     assert len(calls["persist"]) == 2
     assert [a.device_id for a in calls["push"]] == ["own"]
     assert [a.device_id for a in calls["webhook"]] == ["own"]
+
+
+def test_named_tenant_snapshot_gets_only_its_own_alerts(monkeypatch):
+    import app as app_module
+    import routes.dashboard_routes as dr
+
+    conn = app_module.get_db()
+    conn.execute("DELETE FROM alerts WHERE alert_type='fleet_test'")
+    for tid, msg in (("tenant-x", "x hot"), ("tenant-y", "y hot"), ("default", "op hot")):
+        conn.execute(
+            "INSERT INTO alerts (ts, severity, category, message, device_id, alert_type,"
+            " is_acknowledged, active, meta, tenant_id) VALUES (?,?,?,?,?,?,0,1,'{}',?)",
+            (2_000_000_000, "CRIT", "temperature", msg, "d", "fleet_test", tid),
+        )
+    conn.commit()
+    conn.close()
+    try:
+        msgs = [a["message"] for a in dr._tenant_active_alerts("tenant-x")]
+        assert "x hot" in msgs
+        assert "y hot" not in msgs and "op hot" not in msgs
+    finally:
+        conn = app_module.get_db()
+        conn.execute("DELETE FROM alerts WHERE alert_type='fleet_test'")
+        conn.commit()
+        conn.close()
+
+
+def test_registered_but_never_seen_machine_is_not_an_outage():
+    fresh = {"id": "n1", "name": "new", "tenant_id": "t1", "model": "Gamma 601",
+             "type": "bitaxe", "status": "OFFLINE", "telemetry": None, "last_seen": 0}
+    alerts, _ = FleetAlertEvaluator().evaluate([fresh], now=2_000)
+    assert alerts == []
+    registered_only = dict(fresh, last_seen=1_500)
+    assert FleetAlertEvaluator().evaluate([registered_only], now=2_000)[0] == []
+    seen_before = dict(fresh, last_seen=1_500, telemetry={"hashrate_hs": 1, "ts": 1_400})
+    alerts, _ = FleetAlertEvaluator().evaluate([seen_before], now=2_000)
+    assert [(a.category, a.severity) for a in alerts] == [("device_offline", "CRIT")]

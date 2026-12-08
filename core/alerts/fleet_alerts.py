@@ -127,6 +127,11 @@ class FleetAlertEvaluator:
         model = str(device.get("model") or "")
         base = {"model": model, "family": family}
         if status == "OFFLINE":
+            # A machine that never sent telemetry is not an outage (agent
+            # registration alone sets last_seen): without this, every new
+            # agent install fired one CRIT per device before its first sample.
+            if not device.get("telemetry"):
+                return
             yield "device_offline", "CRIT", f"{name} sem resposta", dict(base)
             return
         if status == "STALE":

@@ -374,6 +374,19 @@
   // Honest '—' whenever a firmware doesn't expose a field. Exception
   // hierarchy: WARNING/IDLE/PAUSED first, then OFFLINE/ERROR/CRITICAL,
   // healthy ONLINE workers last. Pure builder mirrored in tests.
+  // Issue codes from /api/axe-fleet/health → short pt-BR chips (pure).
+  const AXE_ISSUE_LABELS = {
+    high_temperature: 'temperatura alta', high_vr_temperature: 'regulador quente',
+    low_hashrate: 'hashrate abaixo do esperado', zero_hashrate: 'sem hashrate',
+    high_hw_error_rate: 'erros de hardware', device_warning: 'atenção',
+  };
+  function axeIssueChips(issues) {
+    if (!Array.isArray(issues)) return '';
+    const labels = issues.map(code => AXE_ISSUE_LABELS[code]).filter(Boolean);
+    if (!labels.length) return '';
+    return '<div class="axe-card__issues">' + labels.map(l => '<span class="axe-issue-chip">' + escapeHtml(l) + '</span>').join('') + '</div>';
+  }
+
   function buildCommandCenterRows(devices) {
     const rows = [];
     (devices || []).forEach(function (d) {
@@ -454,11 +467,14 @@
     const warning = count(fleet.warning);
     const offline = count(fleet.offline);
     const countsKnown = [total, online, warning, offline].every(value => value !== null);
+    // Reachable machines with an active issue (heat, low hashrate, WARNING);
+    // falls back to the WARNING status count for older payloads.
+    const attention = count(fleet.attention) !== null ? count(fleet.attention) : warning;
 
     // Summary stats
     if (dom.axeSummaryHr) dom.axeSummaryHr.textContent = fleet.total_hashrate_str || '—';
     if (dom.axeSummaryOnline) countUpValue(dom.axeSummaryOnline, online === null ? '—' : String(online));
-    if (dom.axeSummaryWarning) countUpValue(dom.axeSummaryWarning, warning === null ? '—' : String(warning));
+    if (dom.axeSummaryWarning) countUpValue(dom.axeSummaryWarning, attention === null ? '—' : String(attention));
     if (dom.axeSummaryOffline) countUpValue(dom.axeSummaryOffline, offline === null ? '—' : String(offline));
     if (dom.axeSummaryHealth) dom.axeSummaryHealth.textContent = fleet.avg_health_score != null ? Math.round(fleet.avg_health_score) + '/100' : '—';
     if (dom.axeSummaryTemp) dom.axeSummaryTemp.textContent = fleet.avg_temperature_c != null ? fleet.avg_temperature_c.toFixed(1) + '°C' : '—';
@@ -474,13 +490,13 @@
       if (!countsKnown) dom.axeFleetStatusBadge.textContent = 'UNKNOWN';
       else if (total === 0) dom.axeFleetStatusBadge.textContent = 'NO DEVICES';
       else if (fleet.offline === total) dom.axeFleetStatusBadge.textContent = 'ALL OFFLINE';
-      else if (fleet.warning > 0) dom.axeFleetStatusBadge.textContent = fleet.warning + ' WARNING';
+      else if (attention > 0) dom.axeFleetStatusBadge.textContent = attention + ' ATENÇÃO';
       else if (fleet.online === total) dom.axeFleetStatusBadge.textContent = 'ALL ONLINE';
       else dom.axeFleetStatusBadge.textContent = fleet.online + '/' + total + ' ONLINE';
       dom.axeFleetStatusBadge.className = 'badge';
       if (!countsKnown || total === 0) dom.axeFleetStatusBadge.classList.add('badge--mute');
       else if (offline === total) dom.axeFleetStatusBadge.classList.add('badge--red');
-      else if (warning > 0) dom.axeFleetStatusBadge.classList.add('badge--amber');
+      else if (attention > 0) dom.axeFleetStatusBadge.classList.add('badge--amber');
       else dom.axeFleetStatusBadge.classList.add('badge--green');
     }
 
@@ -721,7 +737,8 @@
     const hs = d.health_score || 0;
     const circumference = 2 * Math.PI * 14; // r=14
     const offset = circumference * (1 - hs / 100);
-    const healthColor = hs >= 80 ? 'var(--accent-green)' : hs >= 50 ? 'var(--accent-amber)' : 'var(--accent-red)';
+    const hasIssue = Array.isArray(d.issues) && d.issues.length > 0;
+    const healthColor = hs < 50 ? 'var(--accent-red)' : (hs < 80 || hasIssue) ? 'var(--accent-amber)' : 'var(--accent-green)';
     const healthSvg = '<svg viewBox="0 0 32 32"><circle class="axe-card__health-bg" cx="16" cy="16" r="14"/><circle class="axe-card__health-fill" cx="16" cy="16" r="14" stroke="' + healthColor + '" stroke-dasharray="' + circumference + '" stroke-dashoffset="' + offset + '"/></svg>';
 
     // Capability badges
@@ -746,7 +763,8 @@
     // FLEET audit G1: EFF + POWER were computed but never rendered on the
     // card. Fallback NOT AVAILABLE like CHIP/VR/HR 1H (honest, no zeros).
     const power = fmt.num(tel.power_watts) ? tel.power_watts.toFixed(0) + 'W' : _NA;
-    const eff = fmt.num(tel.efficiency_jth) ? tel.efficiency_jth.toFixed(2) + ' J/TH' : _NA;
+    const eff = fmt.num(tel.efficiency_jth) ? tel.efficiency_jth.toFixed(2) + ' J/TH' + (tel.efficiency_calc ? ' · calc' : '') : _NA;
+    const issueChips = axeIssueChips(d.issues);
 
     // ── FLEET audit: PING + POOL + advice chips ──
     // latency_ms is probed by the backend per reachable device; the card
@@ -781,9 +799,10 @@
           '</div>' +
           // FLEET audit G2: manufacturer from the payload (fleet_health
           // serializes it). Fallback NOT AVAILABLE when absent.
-          '<div class="axe-card__model">' + escapeHtml(d.manufacturer || _NA) + ' · ' + escapeHtml(d.model || 'unknown') + ' · ' + hrStr + '</div>' +
+          '<div class="axe-card__model">' + (d.manufacturer ? escapeHtml(d.manufacturer) + ' · ' : '') + escapeHtml(d.model || 'modelo não informado') + ' · ' + hrStr + '</div>' +
         '</div>' +
       '</div>' +
+      issueChips +
       (caps.length ? '<div class="axe-card__caps">' + capHtml + '</div>' : '') +
       '<div class="axe-card__mh-wrap"><div class="axe-card__mh-bar" style="width:' + Math.min(100, ((tel.hashrate_hs || 0) / maxHr) * 100) + '%"></div></div>' +
       '<div class="axe-card__stats">' +

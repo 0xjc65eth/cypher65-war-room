@@ -3662,13 +3662,20 @@ dom.walletSave?.addEventListener('click', async () => {
       const old = fleetError || age === null || age > 150 || String(device.status).toUpperCase() === 'STALE';
       const reportedStatus = String(device.status || 'UNKNOWN').toUpperCase();
       const statuses = { ONLINE: 'Online', HASHING: 'Minerando', IDLE: 'Ocioso', WARNING: 'Atenção', OFFLINE: 'Offline', PAUSED: 'Pausado', MAINTENANCE: 'Manutenção', STALE: 'Dados antigos' };
-      const state = fleetError || old ? 'Último estado: ' + (statuses[reportedStatus] || 'não informado') : (statuses[reportedStatus] || 'Estado não informado');
-      const needsAttention = old || !['ONLINE', 'HASHING', 'IDLE'].includes(reportedStatus);
+      let state = fleetError || old ? 'Último estado: ' + (statuses[reportedStatus] || 'não informado') : (statuses[reportedStatus] || 'Estado não informado');
+      // Online but with an active issue (heat, low hashrate) also needs a look.
+      const hasIssue = !old && Array.isArray(device.issues) && device.issues.some(function(code) { return code !== 'telemetry_stale' && code !== 'device_offline'; });
+      const needsAttention = old || hasIssue || !['ONLINE', 'HASHING', 'IDLE'].includes(reportedStatus);
+      if (hasIssue) {
+        const issueText = { high_temperature: 'temperatura alta', high_vr_temperature: 'regulador quente', low_hashrate: 'hashrate abaixo do esperado', zero_hashrate: 'sem hashrate', high_hw_error_rate: 'erros de hardware' };
+        const named = device.issues.map(function(code) { return issueText[code]; }).filter(Boolean);
+        if (named.length) state += ' · ' + named.join(', ');
+      }
       const stateRank = { PAUSED: 0, STALE: 1, WARNING: 2, ERROR: 3, CRITICAL: 3, OFFLINE: 4, IDLE: 5, ONLINE: 6, HASHING: 6 };
       const rank = Object.prototype.hasOwnProperty.call(stateRank, reportedStatus) ? stateRank[reportedStatus] : 7;
       const last = consoleNumber(telemetry.last_known_hashrate_hs);
       const hash = reportedStatus === 'OFFLINE' && last !== null ? last : consoleNumber(telemetry.hashrate_hs);
-      return { id: String(device.id || ''), kind: 'fleet', name: String(device.name || device.hostname || device.id || 'Equipamento sem nome'), model: String(device.model || ''), state: state, reportedState: statuses[reportedStatus] || reportedStatus, tone: old ? 'warning' : reportedStatus === 'OFFLINE' ? 'critical' : reportedStatus === 'WARNING' ? 'warning' : 'neutral', old: old, attention: needsAttention, rank: rank, hash: hash, hashNote: old || reportedStatus === 'OFFLINE' ? 'última observação' : 'informado pelo equipamento', temperature: consoleNumber(telemetry.temperature, -40, 150), power: consoleNumber(telemetry.power_watts), age: age, shareAge: consoleAge(telemetry.last_share_ts, now), accepted: consoleNumber(telemetry.shares_accepted), rejected: consoleNumber(telemetry.shares_rejected), telemetry: telemetry };
+      return { id: String(device.id || ''), kind: 'fleet', name: String(device.name || device.hostname || device.id || 'Equipamento sem nome'), model: String(device.model || ''), state: state, reportedState: statuses[reportedStatus] || reportedStatus, tone: old ? 'warning' : reportedStatus === 'OFFLINE' ? 'critical' : (reportedStatus === 'WARNING' || hasIssue) ? 'warning' : 'neutral', old: old, attention: needsAttention, rank: rank, hash: hash, hashNote: old || reportedStatus === 'OFFLINE' ? 'última observação' : 'informado pelo equipamento', temperature: consoleNumber(telemetry.temperature, -40, 150), power: consoleNumber(telemetry.power_watts), age: age, shareAge: consoleAge(telemetry.last_share_ts, now), accepted: consoleNumber(telemetry.shares_accepted), rejected: consoleNumber(telemetry.shares_rejected), telemetry: telemetry };
     }).sort(function(a, b) { return Number(b.attention) - Number(a.attention) || a.rank - b.rank || a.name.localeCompare(b.name); });
     const workers = Array.isArray(snap.all_workers) ? snap.all_workers : [];
     // Never distribute the selected worker's hashrate over reported worker names.
@@ -5175,7 +5182,9 @@ function renderPool(pool, luck) {
     if (_snapshotFetching) return;
     _snapshotFetching = true;
     try {
-      const r = await fetch('/api/snapshot');
+      // authFetch carries the signed-in account: a plain fetch is anonymous,
+      // which on an open self-host instance returns the OPERATOR's snapshot.
+      const r = await (typeof authFetch === 'function' ? authFetch('/api/snapshot') : fetch('/api/snapshot'));
       if (!r.ok) throw new Error('snapshot failed');
       const snap = await r.json();
       if (applyFullSnapshot(snap)) fetchAxeFleet();
@@ -6369,7 +6378,11 @@ function renderPool(pool, luck) {
     // ── SSE live stream ── subscribe to push updates at ~3s intervals
     // Fallback: if EventSource fails, the regular 15s poll still works.
     try {
-      if (typeof EventSource !== 'undefined') {
+      // EventSource cannot send the account token and /api/stream carries the
+      // operator's live worker metrics, so named accounts stay on the poll.
+      var _sseSession = typeof authLoadSession === 'function' ? authLoadSession() : null;
+      var _sseNamedTenant = !!(_sseSession && _sseSession.access_token && _sseSession.tenant_id && _sseSession.tenant_id !== 'default');
+      if (typeof EventSource !== 'undefined' && !_sseNamedTenant) {
         var es = new EventSource('/api/stream');
         var sseRetries = 0;
         var sseLastErrorTs = 0;
@@ -14359,6 +14372,19 @@ function renderAccount(acct) {
   // Honest '—' whenever a firmware doesn't expose a field. Exception
   // hierarchy: WARNING/IDLE/PAUSED first, then OFFLINE/ERROR/CRITICAL,
   // healthy ONLINE workers last. Pure builder mirrored in tests.
+  // Issue codes from /api/axe-fleet/health → short pt-BR chips (pure).
+  const AXE_ISSUE_LABELS = {
+    high_temperature: 'temperatura alta', high_vr_temperature: 'regulador quente',
+    low_hashrate: 'hashrate abaixo do esperado', zero_hashrate: 'sem hashrate',
+    high_hw_error_rate: 'erros de hardware', device_warning: 'atenção',
+  };
+  function axeIssueChips(issues) {
+    if (!Array.isArray(issues)) return '';
+    const labels = issues.map(code => AXE_ISSUE_LABELS[code]).filter(Boolean);
+    if (!labels.length) return '';
+    return '<div class="axe-card__issues">' + labels.map(l => '<span class="axe-issue-chip">' + escapeHtml(l) + '</span>').join('') + '</div>';
+  }
+
   function buildCommandCenterRows(devices) {
     const rows = [];
     (devices || []).forEach(function (d) {
@@ -14439,11 +14465,14 @@ function renderAccount(acct) {
     const warning = count(fleet.warning);
     const offline = count(fleet.offline);
     const countsKnown = [total, online, warning, offline].every(value => value !== null);
+    // Reachable machines with an active issue (heat, low hashrate, WARNING);
+    // falls back to the WARNING status count for older payloads.
+    const attention = count(fleet.attention) !== null ? count(fleet.attention) : warning;
 
     // Summary stats
     if (dom.axeSummaryHr) dom.axeSummaryHr.textContent = fleet.total_hashrate_str || '—';
     if (dom.axeSummaryOnline) countUpValue(dom.axeSummaryOnline, online === null ? '—' : String(online));
-    if (dom.axeSummaryWarning) countUpValue(dom.axeSummaryWarning, warning === null ? '—' : String(warning));
+    if (dom.axeSummaryWarning) countUpValue(dom.axeSummaryWarning, attention === null ? '—' : String(attention));
     if (dom.axeSummaryOffline) countUpValue(dom.axeSummaryOffline, offline === null ? '—' : String(offline));
     if (dom.axeSummaryHealth) dom.axeSummaryHealth.textContent = fleet.avg_health_score != null ? Math.round(fleet.avg_health_score) + '/100' : '—';
     if (dom.axeSummaryTemp) dom.axeSummaryTemp.textContent = fleet.avg_temperature_c != null ? fleet.avg_temperature_c.toFixed(1) + '°C' : '—';
@@ -14459,13 +14488,13 @@ function renderAccount(acct) {
       if (!countsKnown) dom.axeFleetStatusBadge.textContent = 'UNKNOWN';
       else if (total === 0) dom.axeFleetStatusBadge.textContent = 'NO DEVICES';
       else if (fleet.offline === total) dom.axeFleetStatusBadge.textContent = 'ALL OFFLINE';
-      else if (fleet.warning > 0) dom.axeFleetStatusBadge.textContent = fleet.warning + ' WARNING';
+      else if (attention > 0) dom.axeFleetStatusBadge.textContent = attention + ' ATENÇÃO';
       else if (fleet.online === total) dom.axeFleetStatusBadge.textContent = 'ALL ONLINE';
       else dom.axeFleetStatusBadge.textContent = fleet.online + '/' + total + ' ONLINE';
       dom.axeFleetStatusBadge.className = 'badge';
       if (!countsKnown || total === 0) dom.axeFleetStatusBadge.classList.add('badge--mute');
       else if (offline === total) dom.axeFleetStatusBadge.classList.add('badge--red');
-      else if (warning > 0) dom.axeFleetStatusBadge.classList.add('badge--amber');
+      else if (attention > 0) dom.axeFleetStatusBadge.classList.add('badge--amber');
       else dom.axeFleetStatusBadge.classList.add('badge--green');
     }
 
@@ -14706,7 +14735,8 @@ function renderAccount(acct) {
     const hs = d.health_score || 0;
     const circumference = 2 * Math.PI * 14; // r=14
     const offset = circumference * (1 - hs / 100);
-    const healthColor = hs >= 80 ? 'var(--accent-green)' : hs >= 50 ? 'var(--accent-amber)' : 'var(--accent-red)';
+    const hasIssue = Array.isArray(d.issues) && d.issues.length > 0;
+    const healthColor = hs < 50 ? 'var(--accent-red)' : (hs < 80 || hasIssue) ? 'var(--accent-amber)' : 'var(--accent-green)';
     const healthSvg = '<svg viewBox="0 0 32 32"><circle class="axe-card__health-bg" cx="16" cy="16" r="14"/><circle class="axe-card__health-fill" cx="16" cy="16" r="14" stroke="' + healthColor + '" stroke-dasharray="' + circumference + '" stroke-dashoffset="' + offset + '"/></svg>';
 
     // Capability badges
@@ -14731,7 +14761,8 @@ function renderAccount(acct) {
     // FLEET audit G1: EFF + POWER were computed but never rendered on the
     // card. Fallback NOT AVAILABLE like CHIP/VR/HR 1H (honest, no zeros).
     const power = fmt.num(tel.power_watts) ? tel.power_watts.toFixed(0) + 'W' : _NA;
-    const eff = fmt.num(tel.efficiency_jth) ? tel.efficiency_jth.toFixed(2) + ' J/TH' : _NA;
+    const eff = fmt.num(tel.efficiency_jth) ? tel.efficiency_jth.toFixed(2) + ' J/TH' + (tel.efficiency_calc ? ' · calc' : '') : _NA;
+    const issueChips = axeIssueChips(d.issues);
 
     // ── FLEET audit: PING + POOL + advice chips ──
     // latency_ms is probed by the backend per reachable device; the card
@@ -14766,9 +14797,10 @@ function renderAccount(acct) {
           '</div>' +
           // FLEET audit G2: manufacturer from the payload (fleet_health
           // serializes it). Fallback NOT AVAILABLE when absent.
-          '<div class="axe-card__model">' + escapeHtml(d.manufacturer || _NA) + ' · ' + escapeHtml(d.model || 'unknown') + ' · ' + hrStr + '</div>' +
+          '<div class="axe-card__model">' + (d.manufacturer ? escapeHtml(d.manufacturer) + ' · ' : '') + escapeHtml(d.model || 'modelo não informado') + ' · ' + hrStr + '</div>' +
         '</div>' +
       '</div>' +
+      issueChips +
       (caps.length ? '<div class="axe-card__caps">' + capHtml + '</div>' : '') +
       '<div class="axe-card__mh-wrap"><div class="axe-card__mh-bar" style="width:' + Math.min(100, ((tel.hashrate_hs || 0) / maxHr) * 100) + '%"></div></div>' +
       '<div class="axe-card__stats">' +

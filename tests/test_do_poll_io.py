@@ -525,6 +525,24 @@ class TestDoPollFallbacks:
         assert net["difficulty"] == 126231507121868
         assert net["hashrate"] == pytest.approx(6e20)
 
+    def test_operator_snapshot_excludes_other_tenants_alerts(self, poll_env, monkeypatch):
+        appmod = poll_env
+        conn = appmod.get_db()
+        now = int(time.time())
+        for tid, msg in (("default", "operator alert"), ("tenant-z", "tenant alert")):
+            conn.execute(
+                "INSERT INTO alerts (ts, severity, category, message, device_id, alert_type,"
+                " is_acknowledged, active, meta, tenant_id) VALUES (?,?,?,?,?,?,0,1,'{}',?)",
+                (now, "WARN", "temperature", msg, "d", "fleet", tid),
+            )
+        conn.commit()
+        conn.close()
+        install_fetch(appmod, monkeypatch, _base_payloads())
+        appmod._do_poll()
+        msgs = [a.get("message") for a in appmod.latest_snapshot["alerts_recent"]]
+        assert "operator alert" in msgs
+        assert "tenant alert" not in msgs
+
     def test_persist_failure_escalates_crit(self, poll_env, monkeypatch):
         appmod = poll_env
         install_fetch(appmod, monkeypatch, _base_payloads())

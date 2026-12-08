@@ -4540,3 +4540,6 @@ dimmed so they never read as a discovered miner. */
 
 #module-evidence-context { flex-basis: 100%; min-width: 0; width: 100%; }
 .operation-console > #module-evidence-context { border-top: 1px solid var(--border-default); padding-top: 8px; }
+
+.axe-card__issues { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+.axe-issue-chip { font-size: 10px; padding: 1px 6px; border: 1px solid var(--amber-dim); background: var(--amber-bg); color: var(--accent-amber); border-radius: var(--radius-sm); }

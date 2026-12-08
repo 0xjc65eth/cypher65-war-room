@@ -99,3 +99,23 @@ def test_chart_series_derives_efficiency_and_keeps_missing_counters_none(tmp_pat
     assert series["efficiency_jth"] == [16.5, 15.0]
     assert series["shares_accepted"] == [5, None]
     assert series["hw_error_pct"] == [None, None]
+
+
+def test_health_endpoint_carries_issues_attention_and_calc_efficiency(client):
+    routes._registry.list_devices.return_value = [
+        _device("a", "Gamma 601", 1_200_000_000_000, 18.0, 58.0, expected=1_200_000_000_000),
+        _device("hot", "NerdQAxe+", 2_400_000_000_000, 58.0, 82.0),
+        _device("slow", "Antminer S19j Pro", 60_000_000_000_000, 3000.0, 68.0,
+                expected=100_000_000_000_000, typ="cgminer"),
+        _device("off", "Gamma 601", 1_100_000_000_000, 20.0, 90.0, status="OFFLINE"),
+    ]
+    body = client.get("/api/axe-fleet/health").get_json()
+    by_id = {d["id"]: d for d in body["device_health"]}
+    assert by_id["a"]["issues"] == []
+    assert "high_temperature" in by_id["hot"]["issues"]
+    assert "low_hashrate" in by_id["slow"]["issues"]
+    assert "device_offline" in by_id["off"]["issues"]
+    # Offline machines are counted as offline, not again as attention.
+    assert body["fleet_stats"]["attention"] == 2
+    assert by_id["a"]["telemetry"]["efficiency_jth"] == 15.0
+    assert by_id["a"]["telemetry"]["efficiency_calc"] is True

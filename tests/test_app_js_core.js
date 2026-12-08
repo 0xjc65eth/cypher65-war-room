@@ -5862,6 +5862,21 @@ console.log('⛏ SUITE: fleetPlanNotice() — plan-limit notice');
     fleetPlanNotice({ plan: 'free', max_workers: 5, used_workers: 2, plan_blocked_devices: null }), null);
 }
 
+//  SUITE: axeIssueChips() — fleet card issue chips (real fragment)
+console.log('⛏ SUITE: axeIssueChips() — fleet card issues');
+{
+  const { axeIssueChips } = loadFragment('49-axe-fleet.js', '{ axeIssueChips }', {
+    escapeHtml: _coreEscape.escapeHtml,
+    document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; } },
+    window: { addEventListener() {} }, setInterval() {}, setTimeout() {}, console,
+  });
+  assertEqual('no issues → empty', axeIssueChips([]), '');
+  assertEqual('missing → empty', axeIssueChips(undefined), '');
+  assertTruthy('heat chip', axeIssueChips(['high_temperature']).includes('temperatura alta'));
+  assertTruthy('low hashrate chip', axeIssueChips(['low_hashrate']).includes('hashrate abaixo do esperado'));
+  assertEqual('offline is not a chip (status already says it)', axeIssueChips(['device_offline']), '');
+}
+
 //  RESULTS
 // ═══════════════════════════════════════════════════════════════════════════
 

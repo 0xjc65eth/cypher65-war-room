@@ -936,6 +936,13 @@ def _device_issues(device: dict, status: str, tel: dict) -> list:
         hr = _nonnegative_finite_int(tel.get("hashrate_hs"))
         if hr == 0 and status != "PAUSED":
             issues.append("zero_hashrate")
+        else:
+            # Same threshold as the fleet hashrate_drop alert.
+            from core.alerts.fleet_alerts import LOW_HASHRATE_RATIO
+
+            expected = _nonnegative_finite_int(tel.get("expected_hashrate"))
+            if hr and expected and status != "PAUSED" and hr < LOW_HASHRATE_RATIO * expected:
+                issues.append("low_hashrate")
     return issues
 
 
@@ -3619,7 +3626,7 @@ def fleet_health(tenant_id: str = ""):
     quarantines = _safe_telemetry_quarantines(tenant_id)
     now = int(time.time())
 
-    from .models import infer_health_score
+    from .models import derived_efficiency_jth, infer_health_score
 
     total = len(devices)
     online = 0
@@ -3743,6 +3750,8 @@ def fleet_health(tenant_id: str = ""):
                 "hostname": d.get("hostname", ""),
                 "status": status,
                 "health_score": health_score,
+                # Same per-model checks as the fleet alerts and the summary.
+                "issues": _device_issues(d, status, tel),
                 "capabilities": supported_cmds,
                 "telemetry": {
                     "hashrate_hs": hr if measured_hr is not None else None,
@@ -3766,7 +3775,9 @@ def fleet_health(tenant_id: str = ""):
                     "shares_rejected": tel.get("shares_rejected"),
                     "shares_stale": tel.get("shares_stale"),
                     "hw_error_pct": tel.get("hw_error_pct"),
-                    "efficiency_jth": tel.get("efficiency_jth"),
+                    # Firmware value, else W ÷ TH (efficiency_calc marks CALC).
+                    "efficiency_jth": derived_efficiency_jth(tel)[0],
+                    "efficiency_calc": derived_efficiency_jth(tel)[1],
                     # Fase 5: expose chip/ASIC/VR temps + hashrate windows the
                     # frontend cards render. Without these the cards always show
                     # NOT AVAILABLE even when the firmware reports real values.
@@ -3820,6 +3831,12 @@ def fleet_health(tenant_id: str = ""):
                 "avg_health_score": avg_health,
                 "best_diff": best_diff_str_global,
                 "efficiency_jth": efficiency_jth,
+                # Reachable devices with an active issue (heat, low hashrate…).
+                "attention": sum(
+                    1
+                    for item in device_health_list
+                    if item["issues"] and item["status"] not in ("OFFLINE", "STALE")
+                ),
             },
             "device_health": device_health_list,
             "groups": groups,

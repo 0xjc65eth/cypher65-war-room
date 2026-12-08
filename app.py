@@ -4301,7 +4301,10 @@ def _do_poll():
         conn = get_db()
         c = conn.cursor()
         c.execute(
-            "SELECT * FROM alerts WHERE ts > ? ORDER BY ts DESC LIMIT 12",
+            # Operator snapshot: only the operator's own alerts. Named
+            # tenants' fleet alerts share this table and must not leak here.
+            "SELECT * FROM alerts WHERE ts > ? AND COALESCE(tenant_id, 'default')='default' "
+            "ORDER BY ts DESC LIMIT 12",
             (int(time.time()) - 604800,),
         )
         recent_alerts = [dict(r) for r in c.fetchall()]

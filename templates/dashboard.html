@@ -1376,6 +1376,8 @@
       <button class="chip" id="axe-agent-btn" style="border-color:var(--cyan);color:var(--cyan)"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>CONNECT AGENT</button>
     </div>
   </div>
+  <!-- PLAN LIMIT — diz quantas máquinas o plano deixou de fora (nunca esconde) -->
+  <div class="fcc-plan-notice" id="fcc-plan-notice" role="status" hidden></div>
   <div class="axe-summary" id="axe-summary">
     <div class="axe-summary__item"><span class="axe-summary__label">HR</span><span class="axe-summary__val" id="axe-summary-hr">—</span></div>
     <div class="axe-summary__item"><span class="axe-summary__label">ONLINE</span><span class="axe-summary__val axe-summary__val--green" id="axe-summary-online">0</span></div>
@@ -2249,9 +2251,6 @@
     <div class="fcc-kpi" title="Latência média dos workers (probe real do host; '—' para agent-managed)"><span class="fcc-kpi__label">AVG PING</span><span class="fcc-kpi__val" id="fcc-summary-ping">—</span></div>
     <div class="fcc-kpi" title="Receita estimada por dia (pool) — honesta: '—' quando não há dados de lucro"><span class="fcc-kpi__label">EST. EARNINGS</span><span class="fcc-kpi__val fcc-kpi__val--gold" id="fcc-summary-earnings">—</span></div>
   </div>
-
-  <!-- PLAN LIMIT — diz quantas máquinas o plano deixou de fora (nunca esconde) -->
-  <div class="fcc-plan-notice" id="fcc-plan-notice" role="status" hidden></div>
 
   <!-- EXCEPTION HIERARCHY — workers problemáticos sobem (manage by exception) -->
   <div class="fcc-exceptions" id="fcc-exceptions" style="display:none"></div>
