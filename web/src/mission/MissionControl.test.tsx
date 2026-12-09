@@ -230,6 +230,8 @@ describe('MissionControl 2D | 3D', () => {
     renderMC();
     await screen.findByText('SINAL ADQUIRIDO');
     fireEvent.click(screen.getByRole('button', { name: '3D' }));
+    // The scene gets only the explicit pick (the default machine never moves the camera).
+    expect(await screen.findByTestId('fleet-3d')).toHaveAttribute('data-selected', '');
     fireEvent.click(await screen.findByRole('button', { name: 'cena casa-2' }));
     expect(await screen.findByRole('region', { name: 'Máquina casa-2' })).toBeInTheDocument();
     expect(screen.getByTestId('fleet-3d')).toHaveAttribute('data-selected', 'casa-2');

@@ -22,6 +22,7 @@ import {
   type AgentPresence,
   type ColorToken,
   type FleetLayout,
+  type Link,
   type PlacedUnit,
   type SceneDevice,
   type Vec3,
@@ -139,8 +140,15 @@ export default function FleetScene3D({
         return;
       }
       tip.textContent = `${u.name} · ${STATE_LABEL[u.visual.state]}`;
-      tip.style.transform = `translate(${Math.round(x + 14)}px, ${Math.round(y + 14)}px)`;
       tip.hidden = false;
+      const stage = tip.parentElement;
+      const sw = stage?.clientWidth ?? 0;
+      const sh = stage?.clientHeight ?? 0;
+      const tw = tip.offsetWidth;
+      const th = tip.offsetHeight;
+      const px = x + 12 + tw > sw ? x - 12 - tw : x + 12;
+      const py = y + 12 + th > sh ? y - 12 - th : y + 12;
+      tip.style.transform = `translate(${Math.round(Math.max(0, px))}px, ${Math.round(Math.max(0, py))}px)`;
     },
     [layout],
   );
@@ -197,7 +205,7 @@ export default function FleetScene3D({
 
       {selected ? <Detail unit={selected} nowMs={nowMs} demo={demo} /> : null}
 
-      <SceneFoot layout={layout} />
+      <SceneFoot layout={layout} reduced={reduced} />
     </div>
   );
 }
@@ -246,11 +254,12 @@ function Detail({ unit, nowMs, demo }: { unit: PlacedUnit; nowMs: number; demo: 
   );
 }
 
-function SceneFoot({ layout }: { layout: FleetLayout }) {
+function SceneFoot({ layout, reduced }: { layout: FleetLayout; reduced: boolean }) {
   return (
     <div className="s3d__foot">
       <span className="mc-legend__item mc-legend__item--ok">NOMINAL</span>
-      <span className="mc-legend__item mc-legend__item--warn">ATENÇÃO (pulsa)</span>
+      {/* O texto descreve o que está na tela: com movimento reduzido o LED não pulsa. */}
+      <span className="mc-legend__item mc-legend__item--warn">{reduced ? 'ATENÇÃO' : 'ATENÇÃO (pulsa)'}</span>
       <span className="mc-legend__item mc-legend__item--down">OFFLINE</span>
       <span className="mc-legend__item mc-legend__item--nodata">SEM DADOS</span>
       <span className="s3d__foot-text">
@@ -309,13 +318,17 @@ const Hall = memo(function Hall({ layout, selectedId, hover, reduced, lowPower, 
   return (
     <>
       <color attach="background" args={[pal.bg]} />
-      <fog attach="fog" args={[pal.bg, fitDistance(layout.bounds.radius) * 1.1, fitDistance(layout.bounds.radius) * 3]} />
+      <fog attach="fog" args={[pal.bg, fitDistance(layout.bounds.radius) * 1.5, fitDistance(layout.bounds.radius) * 3.2]} />
       <Lights layout={layout} shadows={!lowPower} />
       <Environment />
       <Floor layout={layout} pal={pal} />
       <Racks layout={layout} geo={geo} pal={pal} lowPower={lowPower} />
       <Units layout={layout} geo={geo} pal={pal} reduced={reduced} stateColor={stateColor} />
-      <Links layout={layout} pal={pal} />
+      <Links
+        layout={layout}
+        pal={pal}
+        focusIds={[hover != null ? layout.units[hover]?.id : null, selIndex >= 0 ? layout.units[selIndex].id : null]}
+      />
       <Pools layout={layout} geo={geo} pal={pal} />
       <Highlight geo={geo} unit={hover != null ? layout.units[hover] : null} color={pal.hover} ring={false} />
       <Highlight geo={geo} unit={selIndex >= 0 ? layout.units[selIndex] : null} color={pal.select} ring />
@@ -541,6 +554,7 @@ function Units({
   const sink = useRef<THREE.InstancedMesh>(null);
   const frame = useRef<THREE.InstancedMesh>(null);
   const rotor = useRef<THREE.InstancedMesh>(null);
+  const angles = useRef<Float32Array>(new Float32Array(0));
   const body = useRef<THREE.InstancedMesh>(null);
   const led = useRef<THREE.InstancedMesh>(null);
   const strip = useRef<THREE.InstancedMesh>(null);
@@ -565,7 +579,8 @@ function Units({
   useInstances(
     rotor,
     n,
-    (i, m) => m.setMatrixAt(i, at(units[i].position, U.sinkX, (U.finTop + U.fanTop) / 2, U.sinkZ, 1, 1, 1, i * 0.7)),
+    (i, m) =>
+      m.setMatrixAt(i, at(units[i].position, U.sinkX, (U.finTop + U.fanTop) / 2, U.sinkZ, 1, 1, 1, angles.current[i] ?? i * 0.7)),
     deps,
   );
   const ledColor = (u: PlacedUnit, intensity = u.visual.emissive) => tmp.copy(stateColor(u)).multiplyScalar(ledFactor(intensity));
@@ -612,9 +627,9 @@ function Units({
   );
 
   // Ventoinhas (rpm real) e pulso de ATENÇÃO. Com movimento reduzido: tudo parado, LED fixo em 1.0.
-  const angles = useRef<Float32Array>(new Float32Array(0));
   useLayoutEffect(() => {
-    angles.current = Float32Array.from(units, (_, i) => i * 0.7);
+    // Mesmo número de máquinas: a fase das pás continua (sem salto a cada leitura de 15 s).
+    if (angles.current.length !== units.length) angles.current = Float32Array.from(units, (_, i) => i * 0.7);
     if (reduced) {
       const m = led.current;
       const s = strip.current;
@@ -723,38 +738,52 @@ function Highlight({ geo, unit, color, ring }: { geo: PartGeometries; unit: Plac
       </lineSegments>
       {ring ? (
         <mesh geometry={geo.ring} position={[0, 0.004, 0]}>
-          <meshBasicMaterial color={color} toneMapped={false} side={THREE.DoubleSide} />
+          <meshBasicMaterial color={color} toneMapped={false} side={THREE.DoubleSide} transparent opacity={0.7} depthWrite={false} />
         </mesh>
       ) : null}
     </group>
   );
 }
 
-function Links({ layout, pal }: { layout: FleetLayout; pal: Palette }) {
-  const sets = useMemo(() => {
-    const all = [...layout.poolLinks, ...layout.agentLinks];
-    const make = (active: boolean) => {
-      const links = all.filter((l) => l.active === active);
-      if (!links.length) return null;
-      const arr = new Float32Array(links.length * 6);
-      links.forEach((l, i) => arr.set([...l.from, ...l.to], i * 6));
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-      return g;
-    };
-    return { on: make(true), off: make(false) };
-  }, [layout]);
+function segments(links: Link[]): THREE.BufferGeometry | null {
+  if (!links.length) return null;
+  const arr = new Float32Array(links.length * 6);
+  links.forEach((l, i) => arr.set([...l.from, ...l.to], i * 6));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  return g;
+}
+
+function Links({ layout, pal, focusIds }: { layout: FleetLayout; pal: Palette; focusIds: (string | null | undefined)[] }) {
+  const all = useMemo(() => [...layout.poolLinks, ...layout.agentLinks], [layout]);
+  const sets = useMemo(
+    () => ({ on: segments(all.filter((l) => l.active)), off: segments(all.filter((l) => !l.active)) }),
+    [all],
+  );
   useEffect(() => () => (sets.on?.dispose(), sets.off?.dispose()), [sets]);
+  const [fa, fb] = focusIds;
+  const focus = useMemo(
+    () => segments(all.filter((l) => (fa != null && l.ids.includes(fa)) || (fb != null && l.ids.includes(fb)))),
+    [all, fa, fb],
+  );
+  useEffect(() => () => focus?.dispose(), [focus]);
+  const { invalidate } = useThree();
+  useEffect(() => invalidate(), [focus, invalidate]);
   return (
     <>
       {sets.on ? (
         <lineSegments geometry={sets.on}>
-          <lineBasicMaterial color={pal.link} transparent opacity={0.6} toneMapped={false} />
+          <lineBasicMaterial color={pal.link} transparent opacity={0.35} toneMapped={false} />
         </lineSegments>
       ) : null}
       {sets.off ? (
         <lineSegments geometry={sets.off}>
-          <lineBasicMaterial color={pal.link} transparent opacity={0.15} toneMapped={false} />
+          <lineBasicMaterial color={pal.link} transparent opacity={0.12} toneMapped={false} />
+        </lineSegments>
+      ) : null}
+      {focus ? (
+        <lineSegments geometry={focus}>
+          <lineBasicMaterial color={pal.link} transparent opacity={0.8} toneMapped={false} />
         </lineSegments>
       ) : null}
     </>

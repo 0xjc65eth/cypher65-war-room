@@ -4,7 +4,7 @@
 .s3d { position: relative; display: flex; flex-direction: column; gap: 0; }
 .s3d__stage {
   position: relative; height: clamp(320px, 56vh, 640px); min-height: 320px;
-  background: var(--scene-bg, #0a0b0d); border: 1px solid var(--border);
+  background: var(--scene-bg, #0a0b0d); border: 1px solid var(--border-strong);
   touch-action: none; overflow: hidden;
 }
 .s3d__stage:focus-visible { outline: 2px solid var(--scene-focus, #f7931a); outline-offset: -2px; }

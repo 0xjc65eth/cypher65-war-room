@@ -123,7 +123,7 @@ export function buildParts(): PartGeometries {
   const hit = box(1, 0.32, 1, 0, 0.16, 0); // altura real da máquina: não rouba o clique da prateleira de baixo
   const boxUnit = box(0.92, 0.26, 0.92, 0, 0.13, 0);
   const edges = new THREE.EdgesGeometry(box(1.02, 0.36, 1.02, 0, 0.18, 0));
-  const ring = new THREE.RingGeometry(0.6, 0.66, 48);
+  const ring = new THREE.RingGeometry(0.68, 0.71, 64);
   ring.rotateX(-Math.PI / 2);
 
   const post = box(0.06, 1, 0.06, 0, 0.5, 0);

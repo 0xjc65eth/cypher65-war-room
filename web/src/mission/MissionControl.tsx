@@ -185,7 +185,9 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
                           devices={devices as SceneDevice[]}
                           alerts={alerts.data?.alerts}
                           agent={(health.data as { agent?: AgentPresence } | undefined)?.agent ?? null}
-                          selectedId={selected?.id ?? null}
+                          // Só a escolha explícita: a cena não voa sozinha quando o padrão muda
+                          // numa leitura, e Esc limpa de fato. O detalhe 2D segue o padrão.
+                          selectedId={picked}
                           onSelect={setPicked}
                           nowMs={nowMs}
                           onFail={fail}

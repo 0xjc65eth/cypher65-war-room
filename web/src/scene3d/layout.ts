@@ -335,8 +335,9 @@ export function layoutFleet(
     to: (key: string) => Vec3,
     from: (u: PlacedUnit) => Vec3,
     fromRack: (r: RackFrame) => Vec3,
+    perRack = aggregate,
   ): Link[] => {
-    if (!aggregate) {
+    if (!perRack) {
       return members.flatMap((u) => {
         const k = keyOf(u);
         return k ? [{ ids: [u.id], from: from(u), to: to(k), active: live(u) }] : [];
@@ -378,6 +379,7 @@ export function layoutFleet(
         () => [agent.position[0], 0.14, agent.position[2]],
         (u) => [u.position[0] - 0.3, u.position[1] + 0.12, u.position[2] - UNIT_SIZE[2] / 2],
         (r) => [r.position[0] - RACK_WIDTH / 2, 0.1, r.position[2] - RACK_DEPTH / 2],
+        true, // presença do agente é da conta: um enlace por máquina não diz nada a mais
       )
     : [];
 
