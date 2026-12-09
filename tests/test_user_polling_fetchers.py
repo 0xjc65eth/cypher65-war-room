@@ -165,8 +165,8 @@ def test_fetch_global_network_full_cache(monkeypatch):
 
 
 def test_fetch_global_network_fetch_and_derive(monkeypatch):
-    """Cold cache → parallel fetch. Height int, diff/HR text parsed via
-    safe_num_from_str, hashrate scaled 1e9 (blockchain.info GH/s)."""
+    """Cold cache → parallel fetch. Height int, difficulty text parsed via
+    safe_num_from_str, hashrate from mempool.space JSON (H/s)."""
     monkeypatch.setattr(sa, "_get_global", lambda key, ttl=up.GLOBAL_CACHE_TTL: None)
 
     class _Fut:
@@ -176,7 +176,7 @@ def test_fetch_global_network_fetch_and_derive(monkeypatch):
         def result(self):
             return self._val
 
-    results_iter = iter([857201, "126231507121868", "700000", {"fastestFee": 12}])
+    results_iter = iter([857201, "126231507121868", {"currentHashrate": 9.0e20}, {"fastestFee": 12}])
 
     class _Ex:
         def __enter__(self_):
@@ -195,7 +195,42 @@ def test_fetch_global_network_fetch_and_derive(monkeypatch):
     h, d, hr = up._fetch_global_network()
     assert h == 857201
     assert d == pytest.approx(126231507121868.0)
-    assert hr == pytest.approx(700000.0 * 1e9)
+    assert hr == pytest.approx(9.0e20)
+
+
+def test_fetch_global_network_difficulty_falls_back_to_mempool(monkeypatch):
+    """blockchain.info difficulty down → mempool.space currentDifficulty."""
+    monkeypatch.setattr(sa, "_get_global", lambda key, ttl=up.GLOBAL_CACHE_TTL: None)
+
+    class _Fut:
+        def __init__(self, val):
+            self._val = val
+
+        def result(self):
+            return self._val
+
+    results_iter = iter([
+        857203, None, {"currentHashrate": 9.0e20, "currentDifficulty": 1.26e14}, {"fastestFee": 5},
+    ])
+
+    class _Ex:
+        def __enter__(self_):
+            return self_
+
+        def __exit__(self_, *a):
+            return False
+
+        def submit(self_, fn, *args):
+            return _Fut(next(results_iter))
+
+    monkeypatch.setattr(up.concurrent.futures, "ThreadPoolExecutor",
+                        lambda max_workers=4: _Ex())
+    monkeypatch.setattr(sa, "_update_global", lambda key, val: None)
+
+    h, d, hr = up._fetch_global_network()
+    assert h == 857203
+    assert d == pytest.approx(1.26e14)
+    assert hr == pytest.approx(9.0e20)
 
 
 def test_fetch_global_network_hashrate_derived_from_difficulty(monkeypatch):
@@ -294,7 +329,7 @@ def test_btc_price_stale_fallback(monkeypatch):
     monkeypatch.setattr(sa, "btc_price_cache",
                         {"ts": 100, "data": {"bitcoin": {"usd": 59000}}})
     monkeypatch.setattr(sa, "_fetch_json", lambda *a, **k: None)
-    assert up._fetch_global_btc_price() == {"bitcoin": {"usd": 59000}}
+    assert up._fetch_global_btc_price() == {"bitcoin": {"usd": 59000}, "_stale": True}
 
 
 def test_btc_price_empty_when_no_cache_and_fetch_fails(monkeypatch):
@@ -310,7 +345,7 @@ def test_btc_price_bad_quote_ignored_stale_kept(monkeypatch):
     monkeypatch.setattr(sa, "btc_price_cache",
                         {"ts": 500, "data": {"bitcoin": {"usd": 58000}}})
     monkeypatch.setattr(sa, "_fetch_json", lambda *a, **k: {"bitcoin": None})
-    assert up._fetch_global_btc_price() == {"bitcoin": {"usd": 58000}}
+    assert up._fetch_global_btc_price() == {"bitcoin": {"usd": 58000}, "_stale": True}
 
 
 # ── _fetch_global_mempool_fees ──────────────────────────────────────────────
