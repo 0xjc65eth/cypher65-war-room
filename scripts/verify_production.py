@@ -253,6 +253,13 @@ def check_deploy_marker(health: dict | None) -> tuple:
     return name, True, "o código deste commit está no ar"
 
 
+# Keys of the operator's own wallet/account that a caller without login must
+# never receive from /api/snapshot (security finding, cycle 1).
+OPERATOR_PRIVATE_SNAPSHOT_KEYS = frozenset(
+    {"btc_address", "address", "account", "worker", "lightning", "pool_worker", "pool_detection"}
+)
+
+
 def check_snapshot_schema(
     base: str,
     get,
@@ -278,11 +285,19 @@ def check_snapshot_schema(
         return "snapshot schema", False, "corpo não é um objeto JSON"
     if data.get("tenant_scope"):
         # Multi-user cloud: an anonymous caller gets its own empty tenant, so
-        # the operator's keys are not in this payload by design.
+        # the operator's keys are not in this payload by design. Check the
+        # opposite instead: nothing operator-private may leak into it.
+        leaked = sorted(OPERATOR_PRIVATE_SNAPSHOT_KEYS & set(data))
+        if leaked:
+            return (
+                "snapshot schema",
+                False,
+                f"payload da conta {data['tenant_scope']!r} expõe dados do operador: {leaked}",
+            )
         return (
             "snapshot schema",
-            None,
-            f"skip — payload da conta {data['tenant_scope']!r}, não do operador",
+            True,
+            f"payload público da conta {data['tenant_scope']!r} · sem dados privados do operador",
         )
 
     served = set(data)

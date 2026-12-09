@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,18 +37,27 @@ function mockSnapshot(result: UseSnapshotResult) {
 }
 
 function renderAt(path: string) {
+  // /v3/alertas renderiza AlertsView (react-query): provider próprio, sem novas tentativas.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter basename="/v3" initialEntries={[path]}>
-      <AppRoutes />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter basename="/v3" initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
 describe('Shell', () => {
   beforeEach(() => {
     mockSnapshot({ data: snap(), lastOkAtMs: Date.now() });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ alerts: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })),
+    );
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.useRealTimers();
     vi.mocked(useSnapshot).mockReset();
   });
@@ -76,10 +86,16 @@ describe('Shell', () => {
   });
 
   it('shows a link to the legacy panel for an unmigrated section', () => {
-    renderAt('/v3/alertas');
+    renderAt('/v3/alertas/eventos');
     expect(screen.getByText('Ainda no painel atual')).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /abrir no painel atual/i });
-    expect(link).toHaveAttribute('href', '/#alerts-panel');
+    expect(link).toHaveAttribute('href', '/#events-panel');
+  });
+
+  it('renders the real alerts view on /v3/alertas', async () => {
+    renderAt('/v3/alertas');
+    expect(screen.getByRole('group', { name: 'Filtros de alertas' })).toBeInTheDocument();
+    expect(await screen.findByText('Nenhum alerta ativo nesta conta.')).toBeInTheDocument();
   });
 
   it('links separate legacy pages by their route', () => {

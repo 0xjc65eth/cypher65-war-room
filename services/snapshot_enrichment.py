@@ -838,7 +838,19 @@ def enrich_snapshot(snapshot: dict, axe_registry=None) -> dict:
                 _reg = _axe_mod_registry
             except Exception:
                 _reg = None
-        if _fleet and _reg is not None:
+        # Fail closed: without a registry there is no way to prove which
+        # devices belong to this tenant, and both the poll snapshot and the
+        # live cache can hold other tenants' machines (operator included).
+        # Exception: true open self-host mode (no keys, no accounts, not a
+        # cloud deploy) has exactly one user, the operator, so the
+        # unscoped fleet is theirs and is served as-is.
+        from services.tenant import auth_enforced as _auth_enforced
+
+        if not _fleet:
+            resp["axe_fleet"] = []
+        elif _reg is None:
+            resp["axe_fleet"] = [] if _auth_enforced() else _fleet
+        else:
             _tenant_ids = {
                 _d["id"] for _d in _reg.list_devices(tenant_id=_resolve_tenant())
             }

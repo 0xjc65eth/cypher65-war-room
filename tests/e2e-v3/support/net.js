@@ -81,6 +81,9 @@ export const test = base.extend({
       if (url.pathname === '/api/alerts') {
         return route.fulfill({ status: 200, contentType: 'application/json', body: '{"alerts":[]}' });
       }
+      if (url.pathname === '/api/alerts/history') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"history":[]}' });
+      }
       if (url.pathname.startsWith('/api/')) {
         state.unexpected.push(url.href);
         return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });

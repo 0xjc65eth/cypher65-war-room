@@ -38,7 +38,8 @@
 .modnav__link:hover { background: var(--surface-2); color: var(--text); }
 .modnav__link[aria-current='page'] { background: var(--surface-2); color: var(--text); box-shadow: inset 2px 0 var(--brand); }
 .modnav__badge {
-  margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px;
+  /* relative: o .sr-only (absolute) fica preso ao selo, não escapa do scroll da nav no celular */
+  position: relative; margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px;
   font: 700 0.6875rem/18px var(--font-mono); text-align: center; font-variant-numeric: tabular-nums;
 }
 .modnav__badge--warn { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }

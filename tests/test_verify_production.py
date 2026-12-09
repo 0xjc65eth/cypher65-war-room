@@ -351,12 +351,25 @@ def test_scan_guard_refused_by_login_passes():
         fixture.close()
 
 
-def test_anonymous_tenant_snapshot_skips_schema():
+def test_anonymous_tenant_snapshot_passes_when_public_only():
     """An anonymous visitor sees its empty tenant: not a schema regression."""
     fixture = _with_fixture({("GET", "/api/snapshot"): (200, {"tenant_scope": "anonymous", "ts": 1})})
     try:
         by_name = {name: ok for name, ok, _ in fixture.run()}
-        assert by_name["snapshot schema"] is None
+        assert by_name["snapshot schema"] is True
+    finally:
+        fixture.close()
+
+
+def test_anonymous_tenant_snapshot_fails_on_operator_leak():
+    """The anonymous payload carrying the operator wallet is a security regression."""
+    leak = {"tenant_scope": "anonymous", "ts": 1, "btc_address": "bc1q-test", "worker": {}}
+    fixture = _with_fixture({("GET", "/api/snapshot"): (200, leak)})
+    try:
+        results = {name: (ok, detail) for name, ok, detail in fixture.run()}
+        ok, detail = results["snapshot schema"]
+        assert ok is False
+        assert "btc_address" in detail and "worker" in detail
     finally:
         fixture.close()
 

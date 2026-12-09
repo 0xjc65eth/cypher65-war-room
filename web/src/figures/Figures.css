@@ -58,3 +58,7 @@
   .fig__corners [data-corner='readout'] { bottom: 18px; max-width: 100%; left: 0; text-align: left; white-space: normal; }
   .fig__corners [data-corner='hint'] { bottom: 0; }
 }
+
+/* Atributos de estilo do gerador viram regras de folha (CSP sem style inline). */
+.iso-halo[data-blur='4'] { filter: blur(4px); }
+.iso-line[data-stroke='1.4'] { stroke-width: 1.4; }

@@ -69,6 +69,12 @@ def build_csp(sentry_dsn=None) -> str:
     )
 
 
+# frame-ancestors 'none': nothing embeds /v3 (no clickjacking surface, not
+# even same-origin). style-src 'unsafe-inline' is the only relaxation; React
+# style props go through CSSOM and do not need it, so it can be dropped once a
+# real-browser check of the 3D view confirms no <style>/style="" injection.
+# Never add 'unsafe-eval', 'wasm-unsafe-eval' or blob: here — the 3D view must
+# ship plain bundled geometry, not WASM/worker decoders.
 V3_BASE_CSP = (
     "default-src 'self'; "
     "script-src 'self'; "
@@ -78,7 +84,7 @@ V3_BASE_CSP = (
     "connect-src 'self'; "
     "object-src 'none'; "
     "base-uri 'self'; "
-    "frame-ancestors 'self'; "
+    "frame-ancestors 'none'; "
     "form-action 'self'"
 )
 

@@ -1,5 +1,6 @@
 // Seções do v3 já migradas. Toda outra seção do registry mostra PendingSection.
 import type { ComponentType } from 'react';
+import { AlertsView } from '../alerts/AlertsView';
 import { useSnapshot } from '../api/useSnapshot';
 import { EnlaceFigure } from '../figures/EnlaceFigure';
 import { MissionControl } from '../mission/MissionControl';
@@ -32,10 +33,15 @@ function Telemetria() {
   return <MissionControl nowMs={useNowMs()} />;
 }
 
+function Alertas() {
+  return <AlertsView nowMs={useNowMs()} />;
+}
+
 const VIEWS: Record<string, ComponentType> = {
   'painel/console': Console,
   'painel/cotacoes': PainelCotacoes,
   'equipamentos/telemetria': Telemetria,
+  'alertas/alertas': Alertas,
 };
 
 export function SectionView({ module, section }: { module: Module; section: Section }) {

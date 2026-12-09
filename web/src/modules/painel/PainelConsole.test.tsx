@@ -12,6 +12,11 @@ vi.mock('../../api/fleet', async (importOriginal) => {
   const idle = { data: undefined, isError: false, error: null, dataUpdatedAt: 0 };
   return { ...real, useFleetHealth: vi.fn(() => idle), useActiveAlerts: vi.fn(() => idle) };
 });
+vi.mock('../../alerts/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../alerts/api')>();
+  const idle = { data: undefined, isError: false, error: null, dataUpdatedAt: 0 };
+  return { ...real, useAlertList: vi.fn(() => idle) };
+});
 
 const T0 = 1_800_000_000_000;
 const NOW_S = T0 / 1000;

@@ -1,0 +1,111 @@
+{
+  "_comment": "Test data only (Playwright v3, telemetry-3d.spec.js). Shape of /api/axe-fleet/health (web/src/api/fleet.ts FleetHealth). telemetry.ts is replaced at request time by the spec using _age_sec (seconds before now); a device without telemetry.ts has never reported. Values are fixed so the overlay can be checked against them. pool uses the backend shape (device.pool derived from telemetry.pool_url by the provider registry); agent_managed marks devices behind the local agent; top-level agent.last_seen is replaced at request time from _age_sec. Expected scene: 2 pool nodes, 3 pool links, agent alive with 2 links.",
+  "fleet_stats": {
+    "total_devices": 4,
+    "online": 2,
+    "offline": 1,
+    "warning": 1,
+    "total_hashrate_hs": 2370000000000,
+    "total_power_w": 36.1,
+    "efficiency_jth": 15.23,
+    "avg_temperature_c": 63.5
+  },
+  "device_health": [
+    {
+      "id": "e2e-nominal-1",
+      "name": "E2E Gamma Sala",
+      "model": "Gamma 601",
+      "status": "ONLINE",
+      "issues": [],
+      "telemetry": {
+        "_age_sec": 12,
+        "hashrate_hs": 1150000000000,
+        "temperature": 56.3,
+        "temp_vreg": 49.8,
+        "power_watts": 17.3,
+        "efficiency_jth": 15.04,
+        "efficiency_calc": true,
+        "uptime_str": "3d 4h",
+        "pool_url": "stratum+tcp://solo.ckpool.org:3333",
+        "fan_rpm": 3200
+      },
+      "pool": {
+        "provider_id": "ckpool",
+        "label": "CKPool Solo",
+        "kind": "solo",
+        "chain": "btc",
+        "host": "solo.ckpool.org",
+        "has_stats_api": true
+      },
+      "agent_managed": true
+    },
+    {
+      "id": "e2e-hot-2",
+      "name": "E2E Supra Quente",
+      "model": "Supra 401",
+      "status": "WARNING",
+      "issues": [
+        "high_temperature"
+      ],
+      "telemetry": {
+        "_age_sec": 18,
+        "hashrate_hs": 1220000000000,
+        "temperature": 70.7,
+        "temp_vreg": 66.1,
+        "power_watts": 18.8,
+        "efficiency_jth": 15.41,
+        "efficiency_calc": true,
+        "uptime_str": "12h 5m",
+        "pool_url": "stratum+tcp://solo.ckpool.org:3333",
+        "fan_rpm": 4600
+      },
+      "pool": {
+        "provider_id": "ckpool",
+        "label": "CKPool Solo",
+        "kind": "solo",
+        "chain": "btc",
+        "host": "solo.ckpool.org",
+        "has_stats_api": true
+      },
+      "agent_managed": true
+    },
+    {
+      "id": "e2e-offline-3",
+      "name": "E2E Ultra Garagem",
+      "model": "Ultra 205",
+      "status": "OFFLINE",
+      "issues": [
+        "device_offline"
+      ],
+      "telemetry": {
+        "_age_sec": 3600,
+        "hashrate_hs": 0,
+        "temperature": null,
+        "power_watts": null,
+        "pool_url": "stratum+tcp://stratum.braiins.com:3333"
+      },
+      "pool": {
+        "provider_id": "braiins",
+        "label": "Braiins Pool",
+        "kind": "pps",
+        "chain": "btc",
+        "host": "stratum.braiins.com",
+        "has_stats_api": true
+      },
+      "agent_managed": false
+    },
+    {
+      "id": "e2e-nodata-4",
+      "name": "E2E Nova Sem Dados",
+      "model": "Gamma 602",
+      "status": "ONLINE",
+      "issues": [],
+      "telemetry": {},
+      "pool": null
+    }
+  ],
+  "agent": {
+    "alive": true,
+    "_age_sec": 8
+  }
+}

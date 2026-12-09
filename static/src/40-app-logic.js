@@ -1691,7 +1691,7 @@
   function refreshUntilWalletReady(address, attempt) {
     _walletRefreshTarget = address;
     attempt = attempt || 0;
-    fetch('/api/snapshot')
+    (typeof authFetch === 'function' ? authFetch('/api/snapshot') : fetch('/api/snapshot'))
       .then(function(r) { return r.json(); })
       .then(function(snap) {
         // A newer wallet was connected — this chain is obsolete, stop now.

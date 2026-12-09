@@ -872,6 +872,10 @@ def device_telemetry(device_id: str, tenant_id: str = ""):
 # ── Per-device chart data endpoint ───────────────────────────────────────
 
 
+_CHART_LIMIT_DEFAULT = 120
+_CHART_LIMIT_MAX = 1000
+
+
 @axe_fleet_bp.route("/devices/<device_id>/chart-data", methods=["GET"])
 @require_tenant
 @_role_required("viewer")
@@ -886,7 +890,10 @@ def device_chart_data(device_id: str, tenant_id: str = ""):
     if not device:
         return jsonify({"error": "device not found"}), 404
 
-    limit = request.args.get("limit", 120, type=int)
+    # A non-integer falls back to the default (type=int); the clamp keeps
+    # SQLite from ever seeing LIMIT -1 (unbounded) or a huge scan.
+    limit = request.args.get("limit", _CHART_LIMIT_DEFAULT, type=int)
+    limit = max(1, min(_CHART_LIMIT_MAX, limit))
     series = _registry.get_telemetry_chart_data(
         device_id, limit=limit, tenant_id=tenant_id
     )
@@ -3684,6 +3691,13 @@ def fleet_health(tenant_id: str = ""):
         ):
             status = STATUS_STALE
             d["status"] = STATUS_STALE
+        # WARNING keeps its bucket and warning issue, but an old sample is no
+        # longer live production: it must not count as reachable hashrate.
+        warning_stale = (
+            status == "WARNING"
+            and evidence_ts > 0
+            and is_telemetry_stale(evidence_ts, now=now)
+        )
 
         # Calculate health score
         health_score = infer_health_score(tel) if tel else 0
@@ -3708,7 +3722,11 @@ def fleet_health(tenant_id: str = ""):
         # Same SaaS guard as fleet_summary: agent_managed IPs are unreachable
         # from the cloud — probing them only burns 0.75s per device per
         # /health call. Skip (PING '—'), never mark them down because of it.
-        if device_status_is_online(status) and not int(d.get("agent_managed", 0) or 0):
+        if (
+            device_status_is_online(status)
+            and not warning_stale
+            and not int(d.get("agent_managed", 0) or 0)
+        ):
             latency_ms = _probe_miner_latency_ms(d.get("ip_address", ""))
         advice = _device_advice(status, tel, latency_ms)
         telemetry_quarantine = quarantines.get(did, {})
@@ -3720,7 +3738,8 @@ def fleet_health(tenant_id: str = ""):
 
         measured_hr = tel.get("hashrate_hs")
         reported_hr = _nonnegative_finite_int(measured_hr)
-        reachable = status == "WARNING" or device_status_is_online(status)
+        # device_status_is_online() already counts WARNING as reachable.
+        reachable = device_status_is_online(status) and not warning_stale
         # A stale non-zero sample on an OFFLINE device is last-known capacity,
         # not live production. Excluding it prevents the operational overview
         # from claiming hashrate that is no longer available.
@@ -3769,8 +3788,15 @@ def fleet_health(tenant_id: str = ""):
                 "status": status,
                 "health_score": health_score,
                 # Same per-model checks as the fleet alerts and the summary.
-                "issues": _device_issues(d, status, tel),
+                "issues": _device_issues(d, status, tel)
+                + (["telemetry_stale"] if warning_stale else []),
                 "capabilities": supported_cmds,
+                # Topology edges for the v3 fleet view. agent_managed: the
+                # device is reached through this tenant's local agent.
+                # pool: provider identified offline from the device's own
+                # pool_url (None when the device reported no pool).
+                "agent_managed": bool(int(d.get("agent_managed", 0) or 0)),
+                "pool": _device_pool_detection(tel.get("pool_url")),
                 "telemetry": {
                     "hashrate_hs": hr if measured_hr is not None else None,
                     "hashrate_str": _fmt_hr(hr) if measured_hr is not None else "—",
@@ -3811,6 +3837,10 @@ def fleet_health(tenant_id: str = ""):
                     "stratum_status": tel.get("stratum_status", ""),
                     "pool_url": tel.get("pool_url", ""),
                     "pool_user": tel.get("pool_user", ""),
+                    "expected_hashrate": tel.get("expected_hashrate"),
+                    "best_session_diff": tel.get("best_session_diff"),
+                    "voltage_actual_mv": tel.get("voltage_actual_mv"),
+                    "current_ma": tel.get("current_ma"),
                     "ts": telemetry_ts,
                     "age_seconds": (
                         max(0, now - telemetry_ts) if telemetry_ts is not None else None
@@ -3861,6 +3891,66 @@ def fleet_health(tenant_id: str = ""):
             "agent": agent_presence(tenant_id, now),
         }
     )
+
+
+_POOL_HOST_LABEL_RE = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
+_POOL_LABEL_MAX = 64
+
+
+def _strip_control_chars(value: object) -> str:
+    """Drop C0/C1 control characters (and DEL) from a display string."""
+    return "".join(
+        ch for ch in str(value or "") if not (ord(ch) < 32 or 127 <= ord(ch) < 160)
+    )
+
+
+def _valid_pool_host(host: str) -> bool:
+    """IPv4/IPv6 literal, or an RFC 1123 hostname whose last label is not
+    all-numeric ("0", "123" are junk, not hosts)."""
+    if not host or len(host) > 253:
+        return False
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if not all(_POOL_HOST_LABEL_RE.match(label) for label in labels):
+        return False
+    return not labels[-1].isdigit()
+
+
+def _device_pool_detection(pool_url) -> dict | None:
+    """Identify the pool behind one device's reported stratum URL.
+
+    Pure lookup in the provider registry (no network). Returns None when the
+    device reported no pool, or a host that is not hostname/IP-shaped, so the
+    front never draws an invented or hostile edge.
+    """
+    if not isinstance(pool_url, str) or not pool_url.strip():
+        return None
+    try:
+        from services.pool_intelligence import detect_provider
+
+        det = detect_provider(_strip_control_chars(pool_url)[:2048]).to_dict()
+    except Exception as e:  # noqa: BLE001 - enrichment never breaks /health
+        log.debug("[health] pool detection failed: %s", e)
+        return None
+    host = _strip_control_chars(det.get("host")).strip()
+    if not _valid_pool_host(host):
+        return None
+    label = (
+        _strip_control_chars(det.get("label")).strip()[:_POOL_LABEL_MAX]
+        or host[:_POOL_LABEL_MAX]
+    )
+    return {
+        "provider_id": det.get("provider_id"),
+        "label": label,
+        "kind": det.get("kind"),
+        "chain": det.get("chain"),
+        "host": host,
+        "has_stats_api": det.get("has_stats_api"),
+    }
 
 
 def _health_label(score: int) -> str:
