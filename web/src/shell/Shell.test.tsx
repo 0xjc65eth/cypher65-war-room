@@ -6,6 +6,8 @@ import { AppRoutes } from '../App';
 import { useSnapshot, type UseSnapshotResult } from '../api/useSnapshot';
 import { ApiError } from '../api/client';
 import type { Snapshot } from '../api/types';
+import type { Module } from '../nav/registry';
+import { PendingSection } from './PendingSection';
 
 vi.mock('../api/useSnapshot', () => ({ POLL_MS: 15000, useSnapshot: vi.fn() }));
 vi.mock('../api/fleet', async (importOriginal) => {
@@ -99,8 +101,11 @@ describe('Shell', () => {
   });
 
   it('links separate legacy pages by their route', () => {
-    renderAt('/v3/equipamentos/thermal-timeline');
-    expect(screen.getByRole('link', { name: /abrir no painel atual/i })).toHaveAttribute('href', '/thermal-timeline');
+    // Seção sintética: não depende de uma página separada real ainda pendente.
+    const module = { id: 'm', label: 'Módulo', group: 'operacao', sections: [] } as unknown as Module;
+    render(<PendingSection module={module} section={{ id: 'x', label: 'X', legacyAnchor: '/pagina-x' }} />);
+    expect(screen.getByRole('link', { name: /abrir no painel atual/i })).toHaveAttribute('href', '/pagina-x');
+    expect(screen.getByText(/é uma página separada/)).toBeInTheDocument();
   });
 
   it('shows age and stale state in the top bar for an 840 s old snapshot', () => {

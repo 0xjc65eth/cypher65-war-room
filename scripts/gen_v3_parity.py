@@ -62,6 +62,32 @@ V3_STATUS: dict[str, str] = {
     # migraram parte (console sem telemetria local; alertas sem reconhecer)
     # ficam fora até a paridade toda.
     "operational-overview": "testado",
+    # Lote 1 (Análise, Modelos, Hash Market, Equipamentos): paridade de LEITURA
+    # com teste unitário e E2E. Ações (comprar/alugar, cadastrar, reiniciar,
+    # token de agente, configurar custo) seguem como link para o painel atual.
+    "hero-worker": "testado",
+    "command-center-panel": "testado",
+    "pool-overview": "testado",
+    "network-panel": "testado",
+    "halving-panel": "testado",
+    "fees-panel": "testado",
+    "profit-panel": "testado",
+    "gauge-panel": "testado",
+    "milestones-panel": "testado",
+    "leaderboard-panel": "testado",
+    "block-hunt-panel": "testado",
+    "proximity-panel": "testado",
+    "chart-cumulative-p-panel": "testado",
+    "chart-share-dist-panel": "testado",
+    "session-evidence-panel": "testado",
+    "solo-stats-panel": "testado",
+    "market-panel": "testado",
+    "decision-matrix-panel": "testado",
+    "section-fleet": "testado",
+    "raio-x": "testado",
+    "remote-panel": "testado",
+    "hr-compare-panel": "testado",
+    "axe-fleet-panel": "testado",
 }
 
 _VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())

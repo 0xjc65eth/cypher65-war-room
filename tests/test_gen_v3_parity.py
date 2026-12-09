@@ -88,7 +88,9 @@ def _render():
     return gen.render_markdown(_panels(), pages, specs, ["/api/alfa", "/api/zeta"])
 
 
-def test_render_markdown_table_and_status():
+def test_render_markdown_table_and_status(monkeypatch):
+    # Fixture usa ids reais (hero-worker): isola do V3_STATUS de produção.
+    monkeypatch.setattr(gen, "V3_STATUS", {})
     md = _render()
     assert HEADER in md
     rows = [ln for ln in md.splitlines() if ln.startswith("| ") and ln.endswith("| falta |")]

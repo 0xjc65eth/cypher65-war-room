@@ -1,0 +1,61 @@
+/* Hash Market: mesma linguagem do Painel (linhas finas, números mono com unidade). */
+.hm__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
+.hm__head .painel__heading { margin: 0; }
+.hm__badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.hm__badge {
+  font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em;
+  padding: 2px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.hm__badge[data-tone='healthy'] { color: var(--green); border-color: currentColor; }
+.hm__badge[data-tone='warning'] { color: var(--amber); border-color: currentColor; }
+.hm__badge[data-tone='critical'] { color: var(--red); border-color: currentColor; }
+.hm__gate { display: grid; gap: 6px; justify-items: start; }
+.hm__facts { margin: 0 0 8px; border-top: 1px solid var(--border); }
+.hm__facts div { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.hm__facts dt { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.hm__facts dd { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; overflow-wrap: anywhere; }
+.hm__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+.hm__card { min-width: 0; padding: 8px 14px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.hm__label { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.hm__value { font-family: var(--font-mono); font-size: 1.125rem; margin: 2px 0; overflow-wrap: anywhere; color: var(--text); }
+.hm__value[data-available='false'] { font-size: 0.875rem; color: var(--text-muted); }
+.hm__detail { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.hm__age[data-state='stale'] { color: var(--amber); }
+.hm__meta, .hm__horizon, .hm__legacy { margin: 8px 0; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.hm__horizon { font-weight: 700; letter-spacing: 0.06em; }
+.hm__reco { margin: 8px 0; font-size: 0.8125rem; color: var(--text); max-width: 80ch; }
+.hm__sub { margin-top: 12px; }
+.hm__subheading { margin: 0 0 6px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text); }
+.hm__notes { margin: 0; padding-left: 1.2em; font-size: 0.8125rem; color: var(--text-muted); }
+.hm__traces { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 16px; }
+
+.hm__tablewrap { max-width: 100%; }
+.hm__table { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
+.hm__table th, .hm__table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; font-family: var(--font-mono); vertical-align: top; }
+.hm__table thead th { font-family: var(--font-sans); font-size: 0.625rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); border-bottom-color: var(--border-strong); }
+.hm__table th:first-child, .hm__table td:last-child, .hm__table td:nth-last-child(2) { text-align: left; }
+.hm__table tbody th { font-family: var(--font-sans); font-weight: 500; }
+.hm__venue { text-transform: uppercase; }
+.hm__est { color: var(--amber); font-size: 0.6875rem; }
+.hm__fresh { display: block; font-family: var(--font-mono); font-size: 0.6875rem; color: var(--text-muted); font-weight: 400; }
+.hm__fresh[data-state='stale'] { color: var(--amber); }
+.hm__table tr[data-estimated='true'] td { color: var(--text-muted); }
+
+/* Telas estreitas: cada venue vira um bloco rotulado (sem rolagem horizontal em 375 px). */
+@media (max-width: 899px) {
+  .hm__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .hm__table, .hm__table tbody, .hm__table tr, .hm__table th, .hm__table td { display: block; width: 100%; }
+  .hm__table tr { padding: 6px 0; border-bottom: 1px solid var(--border-strong); }
+  .hm__table th, .hm__table td { border: 0; padding: 2px 0; text-align: right; overflow-wrap: anywhere; }
+  .hm__table tbody th { text-align: left; }
+  .hm__table td { display: flex; justify-content: space-between; gap: 12px; }
+  .hm__table td::before { content: attr(data-label); font-family: var(--font-sans); color: var(--text-muted); text-align: left; }
+  .hm__table td:last-child, .hm__table td:nth-last-child(2) { text-align: right; }
+}

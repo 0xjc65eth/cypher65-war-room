@@ -1,5 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { apiGet } from './client';
+import { ApiError, apiGet } from './client';
+
+/** 401/403 é sessão (sem login ou sem papel): repetir não muda nada. Outros erros: uma nova tentativa. */
+function retryUnlessAuth(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return false;
+  return failureCount < 1;
+}
 
 // Formas de /api/axe-fleet/health, /devices/<id>/chart-data e /api/alerts.
 // Tudo opcional/nullable: o backend omite o que não mediu.
@@ -78,7 +84,7 @@ export function useFleetHealth() {
     queryKey: ['axe-fleet', 'health'],
     queryFn: () => apiGet<FleetHealth>('/api/axe-fleet/health'),
     refetchInterval: FLEET_POLL_MS,
-    retry: 1,
+    retry: retryUnlessAuth,
   });
 }
 
@@ -89,7 +95,7 @@ export function useDeviceChart(deviceId: string | null) {
       apiGet<DeviceChart>(`/api/axe-fleet/devices/${encodeURIComponent(deviceId ?? '')}/chart-data?limit=120`),
     enabled: deviceId != null,
     refetchInterval: CHART_POLL_MS,
-    retry: 1,
+    retry: retryUnlessAuth,
   });
 }
 
@@ -98,6 +104,6 @@ export function useActiveAlerts() {
     queryKey: ['alerts', 'active'],
     queryFn: () => apiGet<{ alerts?: FleetAlert[] }>('/api/alerts?limit=20'),
     refetchInterval: FLEET_POLL_MS,
-    retry: 1,
+    retry: retryUnlessAuth,
   });
 }
