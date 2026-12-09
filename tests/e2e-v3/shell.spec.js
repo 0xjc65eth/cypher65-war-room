@@ -12,6 +12,7 @@
 import { test as base, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import { withCspGuard } from './support/csp-guard.js';
 
 const require = createRequire(import.meta.url);
 const AXE_SOURCE = readFileSync(require.resolve('axe-core'), 'utf8');
@@ -52,19 +53,15 @@ function snapshotBody(fixture, ageSec) {
   return JSON.stringify(body);
 }
 
-const test = base.extend({
+// withCspGuard: qualquer violação de CSP (evento ou console) reprova o teste (support/csp-guard.js).
+const test = withCspGuard(base).extend({
   /** Controle da rede da página (auto: vale para todo teste): modo do snapshot + requisições inesperadas. */
   net: [async ({ page, baseURL }, use) => {
     const origin = new URL(baseURL).origin;
     const state = { mode: 'fresh', snapshotHits: 0, unexpected: [], pageErrors: [] };
 
     page.on('pageerror', (err) => state.pageErrors.push(String(err)));
-    await page.addInitScript(() => {
-      window.__cspViolations = [];
-      document.addEventListener('securitypolicyviolation', (e) => {
-        window.__cspViolations.push({ directive: e.violatedDirective, blocked: e.blockedURI });
-      });
-    });
+    // window.__cspViolations vem do csp-guard (fixture auto `csp`).
 
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
@@ -110,7 +107,9 @@ async function seriousAxeViolations(page) {
   // CSP script-src 'self' bloqueia <script> injetado; page.evaluate roda pelo
   // DevTools protocol, fora da CSP, e mantém a política ativa na página.
   if (!(await page.evaluate(() => typeof window.axe === 'object'))) await page.evaluate(AXE_SOURCE);
-  const report = await page.evaluate(() => window.axe.run(document));
+  // preload: false — o preload de CSSOM do axe busca a folha do Google Fonts por XHR,
+  // que connect-src 'self' bloqueia; o csp-guard reprovaria o teste por causa do axe, não da casca.
+  const report = await page.evaluate(() => window.axe.run(document, { preload: false }));
   // Sanidade: o axe rodou de verdade (inclusive contraste), não um relatório vazio.
   expect(report.passes.length + report.violations.length).toBeGreaterThan(10);
   expect([...report.passes, ...report.violations, ...report.incomplete].map((r) => r.id)).toContain('color-contrast');
@@ -212,8 +211,7 @@ test.describe('desktop', { tag: '@desktop' }, () => {
   test('axe: casca sem violações serious/critical (ao vivo, velho, sem conexão, ⌘K)', async ({ page, net }) => {
     await page.goto('/v3/painel');
     await expect(banner(page).getByText('ao vivo')).toBeVisible();
-    // CSP conferida antes do axe: o preload de CSSOM do axe tenta buscar a folha
-    // do Google Fonts por XHR, e connect-src 'self' bloqueia isso (é o axe, não a casca).
+    // CSP conferida antes do axe (o csp-guard também confere o teste inteiro no teardown).
     expect(await cspViolations(page)).toEqual([]);
     expect(await seriousAxeViolations(page), 'ao vivo').toEqual([]);
 
