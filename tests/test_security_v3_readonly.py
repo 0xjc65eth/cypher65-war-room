@@ -123,12 +123,42 @@ INLINE_STYLE_OR_HTML = re.compile(
 )
 
 
+# The one sanctioned raw-HTML use: the Anatomy figure, an SVG generated at
+# build time (web/scripts/build-figures.mjs) with no user data in it.
+FIGURE = ROOT / "web" / "src" / "figures" / "EnlaceFigure.tsx"
+FIGURE_SVG = ROOT / "web" / "src" / "figures" / "enlace.svg.ts"
+_FIGURE_ONLY_HTML = re.compile(r"dangerouslySetInnerHTML=\{\{\s*__html:\s*ENLACE_SVG\s*\}\}")
+_SVG_UNSAFE = re.compile(r"<script|<style|style=|\son[a-z]+=|javascript:|<foreignObject", re.IGNORECASE)
+
+
+def _figure_is_static_svg_only(text: str) -> bool:
+    rest = _FIGURE_ONLY_HTML.sub("", text, count=1)
+    return (
+        len(_FIGURE_ONLY_HTML.findall(text)) == 1
+        and "from './enlace.svg'" in text
+        and not INLINE_STYLE_OR_HTML.search(rest)
+    )
+
+
+def test_figure_svg_is_generated_static_and_style_free():
+    # Guards the exception below: the injected SVG is a generated constant
+    # with no script, handlers or inline style (style-src can drop
+    # 'unsafe-inline' later without breaking it).
+    svg = FIGURE_SVG.read_text()
+    assert svg.startswith("// GERADO por scripts/build-figures.mjs")
+    assert not _SVG_UNSAFE.search(svg), _SVG_UNSAFE.search(svg)
+    assert _figure_is_static_svg_only(FIGURE.read_text())
+
+
 def test_no_inline_style_or_html_injection_in_web_src():
     """Keeps the door open to dropping style-src 'unsafe-inline' from the v3
     CSP: React ``style={...}`` props go through CSSOM and are fine; injected
     <style> elements, style attributes and raw HTML are not."""
     offenders = [
-        str(f.relative_to(ROOT)) for f in _sources() if INLINE_STYLE_OR_HTML.search(f.read_text())
+        str(f.relative_to(ROOT))
+        for f in _sources()
+        if INLINE_STYLE_OR_HTML.search(f.read_text())
+        and not (f == FIGURE and _figure_is_static_svg_only(f.read_text()))
     ]
     assert not offenders, offenders
 

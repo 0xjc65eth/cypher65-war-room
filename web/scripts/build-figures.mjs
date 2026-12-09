@@ -75,7 +75,7 @@ function plate() {
 }
 
 function rig() {
-  const out = [`<path class="iso-halo" d="${k.haloOf(k.insetPlan(RIG, 2), 0, 0.1, P)}" style="filter:blur(4px)"/>`];
+  const out = [`<path class="iso-halo" d="${k.haloOf(k.insetPlan(RIG, 2), 0, 0.1, P)}" data-blur="4"/>`];
   // Trilhos sob o chassi.
   for (const y of [RIG.y + 4, RIG.y + RIG.d - 10]) {
     out.push(S(k.slabOf({ x: RIG.x + 4, y, w: RIG.w - 8, d: 6, r: 1 }, 0, RIG_Z, P, 3, 0.4), { tone: 'lo' }));
@@ -139,7 +139,7 @@ function cable() {
   ].map(at);
   const d = k.pathOf(route);
   return (
-    `<g class="iso-wire" data-tone="mid"><path data-part="cable" class="iso-line" data-tone="mid" d="${d}" style="stroke-width:1.4"/>` +
+    `<g class="iso-wire" data-tone="mid"><path data-part="cable" class="iso-line" data-tone="mid" d="${d}" data-stroke="1.4"/>` +
     `<circle class="iso-wire-end" cx="${route[0][0].toFixed(1)}" cy="${route[0][1].toFixed(1)}" r="1.3"/>` +
     `<circle class="iso-wire-end" cx="${route[5][0].toFixed(1)}" cy="${route[5][1].toFixed(1)}" r="1.3"/></g>` +
     // Tiras dos grampos por cima do cabo.
@@ -148,7 +148,7 @@ function cable() {
 }
 
 function receiver() {
-  const out = [`<path class="iso-halo" d="${k.haloOf(PED, 0, 0.1, P)}" style="filter:blur(4px)"/>`];
+  const out = [`<path class="iso-halo" d="${k.haloOf(PED, 0, 0.1, P)}" data-blur="4"/>`];
   out.push(S(k.slabOf(PED, 0, PED_H, P, 4, 0.6), { tone: 'lo' }));
   out.push(D(k.corners(PED, 3.5).map(([x, y]) => at([x, y, PED_H])), { size: 0.45 }));
   out.push(
