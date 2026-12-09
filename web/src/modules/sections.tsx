@@ -48,12 +48,24 @@ type ViewModule = { views: Record<string, ComponentType> };
 
 /**
  * Seções migradas fora do bundle de entrada: cada módulo é um chunk próprio,
- * baixado só quando alguém abre uma seção dele. A chave tem de existir no
- * `views` do módulo (o teste de sections confere).
+ * baixado só quando alguém abre uma seção dele. Cada pasta de módulo traz:
+ * - migrated.ts: `export const MIGRATED = ['secao', ...]` (pequeno, entra na
+ *   entrada para decidir entre a seção e PendingSection);
+ * - lazy.ts: `export const views = { secao: Componente }` (chunk sob demanda).
+ * Nenhum módulo precisa editar este arquivo.
  */
-const LAZY: Record<string, () => Promise<ViewModule>> = {
-  'painel/estado': () => import('./painel/lazy'),
-};
+const MIGRATED_FILES = import.meta.glob<{ MIGRATED: readonly string[] }>('./*/migrated.ts', { eager: true });
+const LAZY_FILES = import.meta.glob<ViewModule>('./*/lazy.ts');
+
+const moduleDir = (path: string) => path.split('/')[1];
+
+const LAZY: Record<string, () => Promise<ViewModule>> = {};
+for (const [path, mod] of Object.entries(MIGRATED_FILES)) {
+  const dir = moduleDir(path);
+  const load = LAZY_FILES[`./${dir}/lazy.ts`];
+  if (!load) continue;
+  for (const section of mod.MIGRATED) LAZY[`${dir}/${section}`] = load;
+}
 
 const lazyCache = new Map<string, LazyExoticComponent<ComponentType>>();
 
@@ -63,7 +75,13 @@ function lazyView(key: string): LazyExoticComponent<ComponentType> | null {
   let view = lazyCache.get(key);
   if (!view) {
     const section = key.slice(key.indexOf('/') + 1);
-    view = lazy(() => load().then((m) => ({ default: m.views[section] })));
+    view = lazy(() =>
+      load().then((m) => {
+        const View = m.views[section];
+        if (!View) throw new Error(`seção ${key} listada em migrated.ts mas ausente de lazy.ts`);
+        return { default: View };
+      }),
+    );
     lazyCache.set(key, view);
   }
   return view;

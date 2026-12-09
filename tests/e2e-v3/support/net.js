@@ -11,7 +11,7 @@
  */
 import { test as base, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const AXE_SOURCE = readFileSync(require.resolve('axe-core'), 'utf8');
@@ -42,6 +42,30 @@ export function snapshotBody(fixtureBody, ageSec, mutate) {
   return JSON.stringify(body);
 }
 
+/**
+ * Stubs por módulo: cada arquivo support/stubs/<modulo>.js exporta
+ * `default { '/api/caminho': resposta }`, onde resposta é um objeto JSON
+ * (200) ou uma função `({ url, state }) => ({ status, body })`. Assim cada
+ * módulo traz os próprios stubs sem editar este arquivo. Vazio/ausente = sem
+ * dados (nada inventado). Um caminho repetido entre módulos é erro.
+ * `state.override[path]` (por teste) tem prioridade sobre o stub do módulo.
+ */
+const STUB_DIR = new URL('./stubs/', import.meta.url);
+const MODULE_STUBS = {};
+for (const file of readdirSync(STUB_DIR).filter((f) => f.endsWith('.js')).sort()) {
+  const table = (await import(new URL(file, STUB_DIR).href)).default || {};
+  for (const [path, reply] of Object.entries(table)) {
+    if (path in MODULE_STUBS) throw new Error(`stub duplicado ${path} em stubs/${file}`);
+    MODULE_STUBS[path] = reply;
+  }
+}
+
+function stubReply(reply, ctx) {
+  const out = typeof reply === 'function' ? reply(ctx) : { status: 200, body: reply };
+  const body = typeof out.body === 'string' ? out.body : JSON.stringify(out.body ?? {});
+  return { status: out.status ?? 200, contentType: 'application/json', body };
+}
+
 export const test = base.extend({
   /**
    * Controle da rede da página (auto: vale para todo teste): modo do snapshot,
@@ -49,7 +73,7 @@ export const test = base.extend({
    */
   net: [async ({ page, baseURL }, use) => {
     const origin = new URL(baseURL).origin;
-    const state = { mode: 'fresh', mutate: null, snapshotHits: 0, unexpected: [], pageErrors: [] };
+    const state = { mode: 'fresh', mutate: null, snapshotHits: 0, unexpected: [], pageErrors: [], override: {} };
 
     page.on('pageerror', (err) => state.pageErrors.push(String(err)));
     await page.addInitScript(() => {
@@ -84,6 +108,8 @@ export const test = base.extend({
       if (url.pathname === '/api/alerts/history') {
         return route.fulfill({ status: 200, contentType: 'application/json', body: '{"history":[]}' });
       }
+      const stub = state.override[url.pathname] ?? MODULE_STUBS[url.pathname];
+      if (stub !== undefined) return route.fulfill(stubReply(stub, { url, state }));
       if (url.pathname.startsWith('/api/')) {
         state.unexpected.push(url.href);
         return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
