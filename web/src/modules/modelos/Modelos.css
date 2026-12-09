@@ -1,0 +1,60 @@
+/* Modelos: mesma linguagem do Painel (linhas finas, números mono com unidade). */
+.modelos__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
+.modelos__head .painel__heading { margin: 0; }
+.modelos__badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.modelos__badge {
+  display: inline-block; font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em;
+  padding: 2px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.modelos__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+.modelos__card { min-width: 0; padding: 8px 14px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.modelos__label { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.modelos__value { font-family: var(--font-mono); font-size: 1.125rem; margin: 2px 0; overflow-wrap: anywhere; color: var(--text); }
+.modelos__detail { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.modelos__source { margin: 8px 0; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.modelos__source[data-state='live'] .modelos__state { color: var(--green); }
+.modelos__source[data-state='stale'] .modelos__state { color: var(--amber); }
+.modelos__note {
+  margin: 8px 0 0; padding: 8px 12px; border-left: 2px solid var(--amber);
+  font-size: 0.8125rem; color: var(--text-muted); max-width: 80ch;
+}
+.modelos__note strong { color: var(--text); }
+.modelos__gate { display: grid; gap: 6px; justify-items: start; }
+.modelos__sub { margin-top: 12px; }
+.modelos__subheading {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin: 0 0 6px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text);
+}
+.modelos__slider { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; font-size: 0.8125rem; }
+.modelos__range { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); min-width: 0; flex: 1 1 200px; }
+.modelos__range input { flex: 1; min-width: 0; accent-color: var(--brand); }
+.modelos__reset {
+  background: none; border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text);
+  font: inherit; font-size: 0.75rem; padding: 2px 8px; cursor: pointer;
+}
+.modelos__reset:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.modelos__ladder { margin: 4px 0 8px; }
+.modelos__steps { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 4px 0 0; padding: 0; }
+.modelos__steps li { font-family: var(--font-mono); font-size: 0.75rem; padding: 1px 6px; border: 1px solid var(--border); color: var(--text-muted); }
+.modelos__steps li[data-done='true'] { color: var(--green); border-color: currentColor; }
+.modelos__table { margin: 8px 0; }
+.modelos__table thead th { padding: 6px 8px; font-size: 0.6875rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.modelos__table thead th:nth-child(2), .modelos__table thead th:nth-child(3) { width: auto; }
+.modelos__table tr[data-target='true'] th, .modelos__table tr[data-target='true'] td { color: var(--brand); }
+.modelos__hist { display: block; width: 100%; height: 96px; background: var(--bg); border: 1px solid var(--border); }
+.modelos__bar { fill: var(--green); opacity: 0.7; }
+.modelos__target { stroke: var(--brand); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.modelos__summary {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+  margin: 8px 0; border-top: 1px solid var(--border); border-left: 1px solid var(--border);
+}
+.modelos__summary div { padding: 4px 10px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); min-width: 0; }
+.modelos__summary dt { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; color: var(--text-muted); }
+.modelos__summary dd { margin: 0; font-family: var(--font-mono); font-size: 0.875rem; overflow-wrap: anywhere; }
