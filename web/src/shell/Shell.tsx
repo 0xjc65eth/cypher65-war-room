@@ -5,6 +5,7 @@ import { findSection } from '../nav/registry';
 import { CommandPalette } from './CommandPalette';
 import { ModuleNav } from './ModuleNav';
 import { MissionControl } from '../mission/MissionControl';
+import { AlertsView } from '../alerts/AlertsView';
 import { PendingSection } from './PendingSection';
 import { SectionTabs, panelId, tabId } from './SectionTabs';
 import { StatusBar } from './StatusBar';
@@ -101,6 +102,8 @@ export function Shell() {
               >
                 {found.module.id === 'equipamentos' && found.section.id === 'telemetria' ? (
                   <MissionControl nowMs={nowMs} />
+                ) : found.module.id === 'alertas' && found.section.id === 'alertas' ? (
+                  <AlertsView nowMs={nowMs} />
                 ) : (
                   <PendingSection module={found.module} section={found.section} />
                 )}
