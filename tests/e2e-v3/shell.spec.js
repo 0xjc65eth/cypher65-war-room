@@ -87,7 +87,7 @@ test.describe('desktop', { tag: '@desktop' }, () => {
   test('faixa ao vivo: temperatura máxima vem do push do equipamento (formato plano)', async ({ page }) => {
     await page.goto('/v3/painel');
     await expect(banner(page).getByText('ao vivo')).toBeVisible();
-    await expect(strip(page).getByText('61.2', { exact: true })).toBeVisible();
+    await expect(strip(page).getByText('61,2', { exact: true })).toBeVisible();
     await expect(strip(page).getByText('Workers', { exact: true })).toBeVisible();
     await expect(strip(page).getByText('2', { exact: true })).toBeVisible();
   });
@@ -103,8 +103,9 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(strip(page).getByText('desatualizado', { exact: true }).first()).toBeVisible();
     await expect(strip(page).getByText('ao vivo', { exact: true })).toHaveCount(0);
     // equipamentos que pararam de enviar há 15 min não entram na temperatura máxima
-    await expect(strip(page).getByText('61.2', { exact: true })).toHaveCount(0);
-    await expect(strip(page).getByText('sem valor', { exact: true })).toHaveCount(1);
+    await expect(strip(page).getByText('61,2', { exact: true })).toHaveCount(0);
+    // sem máquinas na frota: hashrate das máquinas e temperatura ficam sem valor
+    await expect(strip(page).getByText('sem valor', { exact: true })).toHaveCount(2);
   });
 
   test('/api/snapshot com 500: sem conexão, nenhum número inventado', async ({ page, net }) => {
@@ -114,7 +115,8 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(banner(page).getByText('sem conexão', { exact: true })).toBeVisible();
     await expect(banner(page).getByText('nenhuma resposta recebida')).toBeVisible();
     await expect(strip(page).getByText('Sem conexão', { exact: true })).toBeVisible();
-    await expect(strip(page).getByText('—')).toHaveCount(4);
+    // máquinas, pool, workers, temperatura e última share
+    await expect(strip(page).getByText('—')).toHaveCount(5);
     await expect(strip(page).getByText('ao vivo', { exact: true })).toHaveCount(0);
     expect(net.snapshotHits).toBeGreaterThan(0);
   });

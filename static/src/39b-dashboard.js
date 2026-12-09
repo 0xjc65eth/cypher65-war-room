@@ -235,13 +235,20 @@
       const old = fleetError || age === null || age > 150 || String(device.status).toUpperCase() === 'STALE';
       const reportedStatus = String(device.status || 'UNKNOWN').toUpperCase();
       const statuses = { ONLINE: 'Online', HASHING: 'Minerando', IDLE: 'Ocioso', WARNING: 'Atenção', OFFLINE: 'Offline', PAUSED: 'Pausado', MAINTENANCE: 'Manutenção', STALE: 'Dados antigos' };
-      const state = fleetError || old ? 'Último estado: ' + (statuses[reportedStatus] || 'não informado') : (statuses[reportedStatus] || 'Estado não informado');
-      const needsAttention = old || !['ONLINE', 'HASHING', 'IDLE'].includes(reportedStatus);
+      let state = fleetError || old ? 'Último estado: ' + (statuses[reportedStatus] || 'não informado') : (statuses[reportedStatus] || 'Estado não informado');
+      // Online but with an active issue (heat, low hashrate) also needs a look.
+      const hasIssue = !old && Array.isArray(device.issues) && device.issues.some(function(code) { return code !== 'telemetry_stale' && code !== 'device_offline'; });
+      const needsAttention = old || hasIssue || !['ONLINE', 'HASHING', 'IDLE'].includes(reportedStatus);
+      if (hasIssue) {
+        const issueText = { high_temperature: 'temperatura alta', high_vr_temperature: 'regulador quente', low_hashrate: 'hashrate abaixo do esperado', zero_hashrate: 'sem hashrate', high_hw_error_rate: 'erros de hardware' };
+        const named = device.issues.map(function(code) { return issueText[code]; }).filter(Boolean);
+        if (named.length) state += ' · ' + named.join(', ');
+      }
       const stateRank = { PAUSED: 0, STALE: 1, WARNING: 2, ERROR: 3, CRITICAL: 3, OFFLINE: 4, IDLE: 5, ONLINE: 6, HASHING: 6 };
       const rank = Object.prototype.hasOwnProperty.call(stateRank, reportedStatus) ? stateRank[reportedStatus] : 7;
       const last = consoleNumber(telemetry.last_known_hashrate_hs);
       const hash = reportedStatus === 'OFFLINE' && last !== null ? last : consoleNumber(telemetry.hashrate_hs);
-      return { id: String(device.id || ''), kind: 'fleet', name: String(device.name || device.hostname || device.id || 'Equipamento sem nome'), model: String(device.model || ''), state: state, reportedState: statuses[reportedStatus] || reportedStatus, tone: old ? 'warning' : reportedStatus === 'OFFLINE' ? 'critical' : reportedStatus === 'WARNING' ? 'warning' : 'neutral', old: old, attention: needsAttention, rank: rank, hash: hash, hashNote: old || reportedStatus === 'OFFLINE' ? 'última observação' : 'informado pelo equipamento', temperature: consoleNumber(telemetry.temperature, -40, 150), power: consoleNumber(telemetry.power_watts), age: age, shareAge: consoleAge(telemetry.last_share_ts, now), accepted: consoleNumber(telemetry.shares_accepted), rejected: consoleNumber(telemetry.shares_rejected), telemetry: telemetry };
+      return { id: String(device.id || ''), kind: 'fleet', name: String(device.name || device.hostname || device.id || 'Equipamento sem nome'), model: String(device.model || ''), state: state, reportedState: statuses[reportedStatus] || reportedStatus, tone: old ? 'warning' : reportedStatus === 'OFFLINE' ? 'critical' : (reportedStatus === 'WARNING' || hasIssue) ? 'warning' : 'neutral', old: old, attention: needsAttention, rank: rank, hash: hash, hashNote: old || reportedStatus === 'OFFLINE' ? 'última observação' : 'informado pelo equipamento', temperature: consoleNumber(telemetry.temperature, -40, 150), power: consoleNumber(telemetry.power_watts), age: age, shareAge: consoleAge(telemetry.last_share_ts, now), accepted: consoleNumber(telemetry.shares_accepted), rejected: consoleNumber(telemetry.shares_rejected), telemetry: telemetry };
     }).sort(function(a, b) { return Number(b.attention) - Number(a.attention) || a.rank - b.rank || a.name.localeCompare(b.name); });
     const workers = Array.isArray(snap.all_workers) ? snap.all_workers : [];
     // Never distribute the selected worker's hashrate over reported worker names.
@@ -452,10 +459,10 @@
     const net = snap.network || {}; const btc = snap.btc_price || {};
     const price = consoleNumber(btc.usd); const height = consoleNumber(net.height); const difficulty = consoleNumber(net.difficulty);
     put('console-btc-price', price === null ? '—' : '$' + price.toLocaleString(undefined, { maximumFractionDigits: 0 }));
-    put('console-btc-scope', !price ? 'preço não informado' : btc.stale || btc._stale ? 'fonte BTC · dados em cache' : 'cotação informada · snapshot');
+    put('console-btc-scope', !price ? (btc.unavailable ? 'fonte BTC indisponível · sem cache' : 'aguardando primeira leitura') : btc.stale || btc._stale ? 'fonte BTC · dados em cache' : 'cotação informada · snapshot');
     put('console-network-height', height === null ? '—' : '#' + height.toLocaleString());
     put('console-network-diff', difficulty === null ? '—' : fmt.diff(difficulty));
-    put('console-network-scope', height === null ? 'rede não informada' : net.stale || net._stale ? 'rede · dados em cache' : 'última altura informada');
+    put('console-network-scope', height === null ? (net.unavailable ? 'fonte de rede indisponível · sem cache' : 'aguardando primeira leitura') : net.stale || net._stale ? 'rede · dados em cache' : 'última altura informada');
     document.querySelectorAll('[data-console-mirror]').forEach(function(mirror) {
       const source = document.getElementById(mirror.getAttribute('data-console-mirror'));
       if (source) mirror.textContent = source.textContent;
@@ -1748,7 +1755,9 @@ function renderPool(pool, luck) {
     if (_snapshotFetching) return;
     _snapshotFetching = true;
     try {
-      const r = await fetch('/api/snapshot');
+      // authFetch carries the signed-in account: a plain fetch is anonymous,
+      // which on an open self-host instance returns the OPERATOR's snapshot.
+      const r = await (typeof authFetch === 'function' ? authFetch('/api/snapshot') : fetch('/api/snapshot'));
       if (!r.ok) throw new Error('snapshot failed');
       const snap = await r.json();
       if (applyFullSnapshot(snap)) fetchAxeFleet();

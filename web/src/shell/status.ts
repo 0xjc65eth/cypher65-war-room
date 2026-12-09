@@ -12,6 +12,7 @@ export type Verdict =
   | 'Aguardando dados'
   | 'Dados desatualizados'
   | 'Sem worker na pool'
+  | 'Máquinas minerando · pool sem worker'
   | 'Hashrate não informado'
   | 'Minerando'
   | 'Ocioso';
@@ -28,6 +29,9 @@ export interface StatusModel {
   verdict: Verdict;
   /** Último poll falhou: as leituras são a última recebida, nunca "ao vivo". */
   lastKnown: boolean;
+  /** Hashrate somado pelas próprias máquinas (/api/axe-fleet/health). */
+  machineHashrate: Sourced<{ value: string; unit: string }>;
+  /** Hashrate que a pool vê para o worker (snapshot.worker). */
   hashrate: Sourced<{ value: string; unit: string }>;
   workers: Sourced<number>;
   maxTempC: Sourced<number>;
@@ -68,6 +72,25 @@ export function maxFleetTemperature(fleet: unknown, nowMs: number): { value: num
   return best;
 }
 
+/** Leitura da frota local, vinda de /api/axe-fleet/health. */
+export interface MachineReading {
+  /** Soma em H/s das máquinas; null quando a frota não informou. */
+  hs: number | null;
+  /** ts da telemetria mais nova da frota (segundos). */
+  observedAtSec: number | null;
+}
+
+/** As máquinas têm hashrate > 0 com telemetria em dia (mesmo limite da faixa). */
+export function machinesHashing(m: MachineReading | undefined, nowMs: number): boolean {
+  if (!m || m.hs === null || m.hs <= 0) return false;
+  return freshness(m.observedAtSec, nowMs, STALE_AFTER_SEC).state === 'live';
+}
+
+function machineReading(m: MachineReading | undefined): Sourced<{ value: string; unit: string }> {
+  if (!m) return EMPTY;
+  return { value: formatHashrate(m.hs), observedAtSec: m.observedAtSec, forceStale: false };
+}
+
 /**
  * O worker veio do fallback do poller (worker.stale/_stale). Só o worker: a
  * faixa usa este critério; o Painel soma pool.stale/_stale à parte (derive.ts).
@@ -104,6 +127,7 @@ export function observedWorkers(snap: Snapshot): { value: number | null; reason:
 export interface DeriveOptions {
   /** Último poll falhou: o veredito não pode afirmar estado atual, e as leituras viram "última leitura". */
   connectionError?: boolean;
+  machines?: MachineReading;
 }
 
 export function deriveStatus(snap: Snapshot | undefined, nowMs: number, opts: DeriveOptions = {}): StatusModel {
@@ -112,6 +136,7 @@ export function deriveStatus(snap: Snapshot | undefined, nowMs: number, opts: De
     return {
       verdict: lastKnown ? 'Sem conexão' : 'Aguardando dados',
       lastKnown,
+      machineHashrate: EMPTY,
       hashrate: EMPTY,
       workers: EMPTY,
       maxTempC: EMPTY,
@@ -131,7 +156,7 @@ export function deriveStatus(snap: Snapshot | undefined, nowMs: number, opts: De
   if (lastKnown) verdict = 'Sem conexão';
   else if (fresh.state === 'unknown') verdict = 'Aguardando dados';
   else if (fresh.state === 'stale' || workerStale) verdict = 'Dados desatualizados';
-  else if (!worker) verdict = 'Sem worker na pool';
+  else if (!worker) verdict = machinesHashing(opts.machines, nowMs) ? 'Máquinas minerando · pool sem worker' : 'Sem worker na pool';
   else if (hs === null) verdict = 'Hashrate não informado';
   else verdict = hs > 0 ? 'Minerando' : 'Ocioso';
 
@@ -143,6 +168,7 @@ export function deriveStatus(snap: Snapshot | undefined, nowMs: number, opts: De
   return {
     verdict,
     lastKnown,
+    machineHashrate: machineReading(opts.machines),
     hashrate: fromWorker(formatHashrate(hs)),
     workers: fromWorker(workerCount),
     maxTempC: temp ? { value: temp.value, observedAtSec: temp.observedAtSec, forceStale: false } : EMPTY,

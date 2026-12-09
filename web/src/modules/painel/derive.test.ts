@@ -33,7 +33,7 @@ describe('derivePainel — happy path', () => {
     expect(byKey(m.cotacoes, 'difficulty')).toMatchObject({ value: '120', unit: 'T', forceStale: false });
   });
   it('worker KPIs: hashrate, best share, observed workers, last share instant (age computed at render)', () => {
-    expect(byKey(m.kpis, 'hashrate')).toMatchObject({ value: '1.20', unit: 'TH/s', observedAtSec: NOW_S - 5 });
+    expect(byKey(m.kpis, 'hashrate')).toMatchObject({ value: '1,20', unit: 'TH/s', observedAtSec: NOW_S - 5 });
     expect(byKey(m.kpis, 'best')).toMatchObject({ value: '4.50', unit: 'G' });
     expect(byKey(m.kpis, 'workers')).toMatchObject({ value: '2' });
     expect(byKey(m.kpis, 'lastShare')).toMatchObject({ valueAgeOfSec: NOW_S - 30, observedAtSec: NOW_S - 5 });
@@ -41,8 +41,8 @@ describe('derivePainel — happy path', () => {
   });
   it('one row per identified pool worker, each with its own last share', () => {
     expect(m.workers.map((w) => [w.name, w.hashrate?.value, w.lastShareAtSec])).toEqual([
-      ['rig-a', '1.20', NOW_S - 30],
-      ['rig-b', '980.0', NOW_S - 400],
+      ['rig-a', '1,20', NOW_S - 30],
+      ['rig-b', '980,0', NOW_S - 400],
     ]);
     expect(m.workers.every((w) => w.observedAtSec === NOW_S - 5 && !w.forceStale)).toBe(true);
     expect(m.workersEmptyReason).toBeNull();
@@ -102,7 +102,7 @@ describe('derivePainel — Review Focus', () => {
   });
   it('3. connection error after success: values stay, every reading is marked last known', () => {
     const m = derivePainel(snap(), { connectionError: true });
-    expect(byKey(m.kpis, 'hashrate').value).toBe('1.20');
+    expect(byKey(m.kpis, 'hashrate').value).toBe('1,20');
     expect(byKey(m.cotacoes, 'btc').value).toBe('95\u202f000');
     for (const r of [...m.cotacoes, ...m.kpis]) expect(r.lastKnown).toBe(true);
     expect(m.workers.every((w) => w.lastKnown)).toBe(true);

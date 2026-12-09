@@ -12,10 +12,10 @@ CYPHER65 War Room — Bitcoin mining operations dashboard (Flask + SQLite + JS +
 
 ## Test Baseline
 ```bash
-# Python (2650+ tests, >=80% coverage required)
+# Python (5300+ tests, >=80% coverage required)
 SECRET_KEY=test-secret-0123456789 python -m pytest tests/ --cov=app --cov=helpers --cov=axe_fleet --cov=services --cov=core --cov-fail-under=80 -q
 
-# JS core (1400+ tests)
+# JS core (1800+ tests)
 node --test tests/test_app_js_core.js
 
 # Lint

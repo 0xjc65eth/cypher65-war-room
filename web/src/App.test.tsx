@@ -13,7 +13,8 @@ describe('App', () => {
   it('renderiza o banner CYPHER65 em /v3/painel', () => {
     window.history.pushState({}, '', '/v3/painel');
     render(<App />);
-    expect(screen.getByRole('banner')).toHaveTextContent('CYPHER65');
+    expect(screen.getByRole('link', { name: /CYPHER65/ })).toHaveAttribute('href', '/v3/painel');
+    expect(screen.getByRole('banner')).toHaveTextContent('UTC');
     expect(screen.getByRole('heading', { level: 1, name: 'Painel' })).toBeInTheDocument();
   });
 });

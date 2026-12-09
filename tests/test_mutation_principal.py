@@ -46,6 +46,9 @@ class TestPathGate:
             "/api/rentals/braiins/bid",
             "/api/upgrade/checkout",
             "/api/upgrade/webln/confirm",
+            "/api/automation-rules",
+            "/api/automation/arm",
+            "/api/network/scan",
         ),
     )
     def test_locked_posts(self, path):
@@ -66,6 +69,8 @@ class TestPathGate:
             ("/api/agent/commands/pull", "POST"),
             ("/api/devices/miner-1/test", "POST"),
             ("/api/devices/miner-1/command", "GET"),
+            ("/api/automation-rules", "GET"),
+            ("/api/automation-rules/7", "GET"),
         ),
     )
     def test_open_paths_stay_out_of_the_gate(self, path, method):
@@ -152,6 +157,45 @@ class TestAnonymousAndLocalhost:
         )
         assert response.status_code == 401
         assert response.get_json()["code"] == "PRINCIPAL_REQUIRED"
+
+
+class TestAutopilotAndScanGate:
+    @pytest.mark.parametrize("method", ("PUT", "DELETE"))
+    def test_rule_writes_are_locked(self, method):
+        assert is_dangerous_mutation("/api/automation-rules/7", method) is True
+
+    @pytest.mark.parametrize(
+        "path,body",
+        (
+            ("/api/automation/arm", {"armed": True}),
+            ("/api/network/scan", {}),
+            (
+                "/api/automation-rules",
+                {
+                    "name": "anon",
+                    "target_device_id": "dev-x",
+                    "condition_metric": "temperature",
+                    "condition_operator": ">",
+                    "condition_value": 99,
+                    "action_command": "restart",
+                },
+            ),
+        ),
+    )
+    @pytest.mark.parametrize("remote", ("203.0.113.5", "127.0.0.1"))
+    def test_anonymous_post_is_401(self, client, path, body, remote):
+        response = client.post(path, json=body, environ_overrides={"REMOTE_ADDR": remote})
+        assert response.status_code == 401
+        assert response.get_json()["code"] == "PRINCIPAL_REQUIRED"
+
+    @pytest.mark.parametrize("method", ("put", "delete"))
+    def test_anonymous_rule_write_is_401(self, client, method):
+        response = getattr(client, method)(
+            "/api/automation-rules/7",
+            json={"name": "x"},
+            environ_overrides={"REMOTE_ADDR": "203.0.113.5"},
+        )
+        assert response.status_code == 401
 
 
 class TestSnapshotStaysOpen:

@@ -31,12 +31,14 @@ export interface Snapshot {
   all_workers?: Array<Record<string, unknown>>;
   /** Equipamentos locais com telemetria (formato varia; ver services/sse.py). */
   axe_fleet?: Array<Record<string, unknown>>;
+  /** Id da conta nomeada que recebeu este snapshot; ausente no modo operador (self-host). */
+  tenant_scope?: string | null;
   network: SnapshotNetwork;
   btc_price: SnapshotBtcPrice;
   /**
    * Presente só para tenants nomeados (routes/dashboard_routes.py api_snapshot):
    * a resposta não traz worker/all_workers, que são do operador.
+   * (tenant_scope está declarado acima.)
    */
-  tenant_scope?: string;
   data_scope?: string;
 }

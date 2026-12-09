@@ -14,11 +14,13 @@ Usage:
 import json
 import logging
 import re
+import sqlite3
 import time
 import threading
 import uuid
 
 from .models import (
+    derived_efficiency_jth,
     new_device,
     infer_capabilities,
     STATUS_ONLINE,
@@ -365,6 +367,17 @@ class DeviceRegistry:
                 "DELETE FROM axe_telemetry_quarantine WHERE device_id=? AND tenant_id=?",
                 (device_id, tenant_id),
             )
+            if deleted:
+                # A removed device is never evaluated again, so its fleet
+                # alerts would otherwise stay active forever.
+                try:
+                    c.execute(
+                        "UPDATE alerts SET active=0 WHERE active=1 AND alert_type='fleet' "
+                        "AND device_id=? AND tenant_id=?",
+                        (device_id, tenant_id),
+                    )
+                except sqlite3.OperationalError:
+                    pass  # registry-only DB (no alerts table)
             conn.commit()
             return deleted
         except Exception:
@@ -1677,10 +1690,12 @@ class DeviceRegistry:
             series["temperature"].append(p.get("temperature"))
             series["fan_rpm"].append(p.get("fan_rpm"))
             series["power_watts"].append(p.get("power_watts"))
-            series["efficiency_jth"].append(p.get("efficiency_jth"))
-            series["shares_accepted"].append(p.get("shares_accepted", 0))
-            series["shares_rejected"].append(p.get("shares_rejected", 0))
-            series["hw_error_pct"].append(p.get("hw_error_pct", 0))
+            # Firmware value when reported, else power ÷ TH/s (CALC); a missing
+            # counter stays None — never a fabricated 0 point.
+            series["efficiency_jth"].append(derived_efficiency_jth(p)[0])
+            series["shares_accepted"].append(p.get("shares_accepted"))
+            series["shares_rejected"].append(p.get("shares_rejected"))
+            series["hw_error_pct"].append(p.get("hw_error_pct"))
             series["voltage_mv"].append(p.get("voltage_mv"))
             series["frequency_mhz"].append(p.get("frequency_mhz"))
         return series

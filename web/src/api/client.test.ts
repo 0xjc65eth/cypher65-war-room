@@ -98,4 +98,38 @@ describe('api client', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(500);
   });
+
+  it('renews an expired access token with the stored refresh token', async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ access_token: 'old', refresh_token: 'r1', expires_at: NOW_S - 10, tenant_id: 't1' }),
+    );
+    const fn = vi.fn(async (url: string) =>
+      url === '/api/auth/refresh'
+        ? { ok: true, status: 200, json: async () => ({ access_token: 'new', expires_at: NOW_S + 3600 }) }
+        : { ok: true, status: 200, json: async () => ({ ok: 1 }) },
+    );
+    vi.stubGlobal('fetch', fn);
+    await expect(apiGet('/api/snapshot')).resolves.toEqual({ ok: 1 });
+    const [, init] = fn.mock.calls[1] as unknown as [string, RequestInit];
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer new');
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    expect(saved).toMatchObject({ access_token: 'new', refresh_token: 'r1', tenant_id: 't1' });
+  });
+
+  it('retries once after a 401 and then reports the error', async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ access_token: 'tok', refresh_token: 'r1', expires_at: NOW_S + 3600 }),
+    );
+    const fn = vi.fn(async (url: string) =>
+      url === '/api/auth/refresh'
+        ? { ok: false, status: 401, json: async () => ({}) }
+        : { ok: false, status: 401, json: async () => ({}) },
+    );
+    vi.stubGlobal('fetch', fn);
+    const err = await apiGet('/api/snapshot').catch((e: unknown) => e);
+    expect((err as ApiError).status).toBe(401);
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
 });

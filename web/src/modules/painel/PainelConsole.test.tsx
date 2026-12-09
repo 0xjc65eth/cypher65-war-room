@@ -7,6 +7,11 @@ import type { Snapshot } from '../../api/types';
 import { useSnapshot, type UseSnapshotResult } from '../../api/useSnapshot';
 
 vi.mock('../../api/useSnapshot', () => ({ POLL_MS: 15000, useSnapshot: vi.fn() }));
+vi.mock('../../api/fleet', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../api/fleet')>();
+  const idle = { data: undefined, isError: false, error: null, dataUpdatedAt: 0 };
+  return { ...real, useFleetHealth: vi.fn(() => idle), useActiveAlerts: vi.fn(() => idle) };
+});
 
 const T0 = 1_800_000_000_000;
 const NOW_S = T0 / 1000;
@@ -71,7 +76,7 @@ describe('PainelConsole', () => {
     expect(numberOf(readingOf(quotes(), 'Altura da rede'))).toBe('900\u202f000');
     expect(readingOf(quotes(), 'Dificuldade da rede')).toHaveTextContent('120 T');
 
-    expect(readingOf(kpis(), 'Hashrate do worker')).toHaveTextContent('1.20 TH/s');
+    expect(readingOf(kpis(), 'Hashrate do worker')).toHaveTextContent('1,20 TH/s');
     expect(readingOf(kpis(), 'Melhor share')).toHaveTextContent('4.50 G');
     expect(readingOf(kpis(), 'Workers observados')).toHaveTextContent('2');
     expect(readingOf(kpis(), 'Última share')).toHaveTextContent('há 30 s');
@@ -79,7 +84,7 @@ describe('PainelConsole', () => {
     const rows = bodyRows();
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('rig-a');
-    expect(rows[0]).toHaveTextContent('1.20 TH/s');
+    expect(rows[0]).toHaveTextContent('1,20 TH/s');
     expect(rows[0]).toHaveTextContent('há 30 s');
     expect(rows[0]).toHaveTextContent('da pool · há 5 s');
     expect(rows[0]).not.toHaveTextContent('sem share recente');
@@ -121,7 +126,7 @@ describe('PainelConsole', () => {
     renderAt();
     const panel = screen.getByRole('tabpanel');
     expect(within(panel).queryByText('ao vivo')).toBeNull();
-    expect(readingOf(kpis(), 'Hashrate do worker')).toHaveTextContent('1.20 TH/s');
+    expect(readingOf(kpis(), 'Hashrate do worker')).toHaveTextContent('1,20 TH/s');
     expect(within(readingOf(kpis(), 'Hashrate do worker')).getByText('última leitura')).toBeInTheDocument();
     expect(within(readingOf(quotes(), 'Preço BTC / USD')).getByText('há 5 s')).toBeInTheDocument();
     for (const row of bodyRows()) expect(row).toHaveTextContent('última leitura');

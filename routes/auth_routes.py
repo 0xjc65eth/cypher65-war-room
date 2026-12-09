@@ -17,6 +17,13 @@ from services.auth import (
 )
 from services.tenant import log_audit as _log_audit
 
+
+def _access_expiry(access_token: str) -> int:
+    """``exp`` of the access token just issued: what ``expires_at`` documents."""
+    payload = verify_token(access_token, expected_type="access") or {}
+    return int(payload.get("exp") or 0)
+
+
 log = logging.getLogger("cypher65.auth")
 security_log = logging.getLogger("cypher65.security")
 
@@ -66,7 +73,7 @@ def api_auth_register():
     access_token = create_token(
         subject=tenant_id, extra_claims={"role": "admin", "username": username}
     )
-    refresh_token, expires_at = create_refresh_token(
+    refresh_token, refresh_expires_at = create_refresh_token(
         subject=tenant_id, extra_claims={"role": "admin", "username": username}
     )
 
@@ -91,7 +98,8 @@ def api_auth_register():
                 "success": True,
                 "access_token": access_token,
                 "refresh_token": refresh_token,
-                "expires_at": expires_at,
+                "expires_at": _access_expiry(access_token),
+                "refresh_expires_at": refresh_expires_at,
                 "token_type": "Bearer",
                 "tenant_id": tenant_id,
                 "username": username,
@@ -146,7 +154,7 @@ def api_auth_login():
             subject=tenant_id,
             extra_claims={"role": user["role"], "username": user["username"]},
         )
-        refresh_token, expires_at = create_refresh_token(
+        refresh_token, refresh_expires_at = create_refresh_token(
             subject=tenant_id,
             extra_claims={"role": user["role"], "username": user["username"]},
         )
@@ -167,7 +175,8 @@ def api_auth_login():
                 "success": True,
                 "access_token": access_token,
                 "refresh_token": refresh_token,
-                "expires_at": expires_at,
+                "expires_at": _access_expiry(access_token),
+                "refresh_expires_at": refresh_expires_at,
                 "token_type": "Bearer",
                 "tenant_id": tenant_id,
                 "username": user["username"],
@@ -207,7 +216,7 @@ def api_auth_login():
     # Operator API-key logins get the "admin" role claim by default; the
     # refresh token carries it so a later /refresh keeps the role.
     access_token = create_token(subject=tenant_id, extra_claims={"role": "admin"})
-    refresh_token, expires_at = create_refresh_token(
+    refresh_token, refresh_expires_at = create_refresh_token(
         subject=tenant_id, extra_claims={"role": "admin"}
     )
 
@@ -221,7 +230,8 @@ def api_auth_login():
             "success": True,
             "access_token": access_token,
             "refresh_token": refresh_token,
-            "expires_at": expires_at,
+            "expires_at": _access_expiry(access_token),
+            "refresh_expires_at": refresh_expires_at,
             "token_type": "Bearer",
             "tenant_id": tenant_id,
             "role": "admin",

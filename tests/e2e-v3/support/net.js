@@ -74,6 +74,13 @@ export const test = base.extend({
         const [body, age] = state.mode === 'stale' ? [STALE, STALE_AGE_SEC] : [FRESH, 0];
         return route.fulfill({ status: 200, contentType: 'application/json', body: snapshotBody(body, age, state.mutate) });
       }
+      // Shell D: frota e alertas do tenant. Vazios = sem máquinas, sem alertas (nada inventado).
+      if (url.pathname === '/api/axe-fleet/health') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"device_health":[],"fleet_stats":{}}' });
+      }
+      if (url.pathname === '/api/alerts') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"alerts":[]}' });
+      }
       if (url.pathname.startsWith('/api/')) {
         state.unexpected.push(url.href);
         return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });

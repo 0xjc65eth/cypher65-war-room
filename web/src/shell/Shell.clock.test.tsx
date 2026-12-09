@@ -6,6 +6,11 @@ import { AppRoutes } from '../App';
 import { useSnapshot } from '../api/useSnapshot';
 
 vi.mock('../api/useSnapshot', () => ({ POLL_MS: 15000, useSnapshot: vi.fn() }));
+vi.mock('../api/fleet', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../api/fleet')>();
+  const idle = { data: undefined, isError: false, error: null, dataUpdatedAt: 0 };
+  return { ...real, useFleetHealth: vi.fn(() => idle), useActiveAlerts: vi.fn(() => idle) };
+});
 const navRenders = vi.hoisted(() => ({ count: 0 }));
 vi.mock('./ModuleNav', () => ({
   ModuleNav: () => {

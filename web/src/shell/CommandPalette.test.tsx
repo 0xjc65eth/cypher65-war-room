@@ -7,6 +7,11 @@ import { MODULES } from '../nav/registry';
 import { searchCommands } from './CommandPalette';
 
 vi.mock('../api/useSnapshot', () => ({ POLL_MS: 15000, useSnapshot: vi.fn() }));
+vi.mock('../api/fleet', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../api/fleet')>();
+  const idle = { data: undefined, isError: false, error: null, dataUpdatedAt: 0 };
+  return { ...real, useFleetHealth: vi.fn(() => idle), useActiveAlerts: vi.fn(() => idle) };
+});
 
 describe('searchCommands', () => {
   it('finds modules ignoring case', () => {

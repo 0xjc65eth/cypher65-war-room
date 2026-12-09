@@ -23,6 +23,7 @@ from core.registry.detector import _looks_like_axeos, detect_firmware
 from tests.virtual_hardware.nerdqaxe import VirtualNerdQaxe
 
 import agent.agent as agent_mod
+from tests.cloud_operator import act_as_cloud_operator
 
 
 OFFICIAL = official_esp_miner_info()
@@ -303,6 +304,7 @@ class TestCloudNeverDialsPrivateIp:
         app_mod.app.config["TESTING"] = True
         with patch("axe_fleet.scanner.diagnose_host") as probe:
             with app_mod.app.test_client() as client:
+                act_as_cloud_operator(client, monkeypatch)
                 resp = client.get("/api/axe-fleet/diagnose/192.168.1.50")
         monkeypatch.delenv("RENDER", raising=False)
         assert resp.status_code == 400
