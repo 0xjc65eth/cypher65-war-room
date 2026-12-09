@@ -53,8 +53,9 @@ export function EquipFrota() {
           />
         </div>
         <p className="painel__note">
-          Chance de uma única share atender à dificuldade da rede, calculada pelo servidor com a dificuldade atual. Shares
-          passadas não aumentam a chance da próxima; não há prazo para encontrar bloco.
+          Razão entre a dificuldade de share usada como base (indicada acima) e a dificuldade atual da rede, calculada pelo
+          servidor. É um modelo, não uma medição. Shares passadas não aumentam a chance da próxima, e não há prazo para
+          encontrar bloco.
         </p>
       </section>
 

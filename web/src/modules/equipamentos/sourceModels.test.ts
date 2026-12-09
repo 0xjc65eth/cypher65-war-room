@@ -5,7 +5,7 @@ import { buildOnboarding, buildTailscale } from './agenteModel';
 import { failureOf, sourceView } from './api';
 import { buildDispositivos, groupOf, poolHost } from './dispositivosModel';
 import { buildEnergy } from './energyModel';
-import { buildThermal, fieldValue, laneSegments } from './thermalModel';
+import { buildThermal, fieldValue, laneSegments, lensOf } from './thermalModel';
 
 const NOW = 1_800_000_000;
 const NOW_MS = NOW * 1000;
@@ -160,6 +160,12 @@ describe('thermal', () => {
     expect(m.coverage).toMatch(/^4 observações · 1 lacunas de observação · 1 registros ignorados/);
     expect(m.maintenance).toMatch(/Sem associação inequívoca/);
     expect(m.config).toMatch(/525 MHz · 1.200 mV/);
+    expect(m.domain).toEqual([NOW - 600, NOW - 60]);
+    expect(m.fullDomain).toEqual([NOW - 6 * 3600, NOW]);
+    // Lente de uma amostra antiga: temperatura ausente é "—", RPM zero é "0 RPM".
+    const lens = lensOf(m.samples[1]);
+    expect(lens.values.find((v) => v.label === 'Temperatura')!.value).toBe('—');
+    expect(lensOf(m.samples[0]).values.find((v) => v.label === 'Ventilação medida')!.value).toBe('0 RPM');
   });
   it('empty window: no domain, no invented points', () => {
     const m = buildThermal({ generated_at: NOW, hours: 1, samples: [], state: 'empty', latest_sample_ts: null, markers: [], coverage: {} }, NOW_MS);

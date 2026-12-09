@@ -70,6 +70,16 @@ describe('buildFrota', () => {
     expect(m.probability.value).toBe('1,00 × 10^-10');
     expect(m.probability.note).toMatch(/estimativa estatística/);
     expect(m.probability.note).not.toMatch(/garant/i);
+    expect(m.probability.note).toMatch(/base não informada/);
+  });
+
+  it('chance basis comes from chance_per_share_source; none -> no number', () => {
+    const best = buildFrota(snap({ proximity: { chance_per_share_pct: 1e-12, chance_per_share_source: 'best' } }), false);
+    expect(best.probability.note).toMatch(/melhor share histórica/);
+    const avg = buildFrota(snap({ proximity: { chance_per_share_pct: 1e-12, chance_per_share_source: 'avg' } }), false);
+    expect(avg.probability.note).toMatch(/dificuldade média/);
+    const none = buildFrota(snap({ proximity: { chance_per_share_pct: 1e-12, chance_per_share_source: 'none' } }), false);
+    expect(none.probability.value).toBeNull();
   });
 
   it('alerts_recent empty array is a real zero', () => {

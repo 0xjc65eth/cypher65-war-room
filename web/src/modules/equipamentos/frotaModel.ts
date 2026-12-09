@@ -144,7 +144,15 @@ export function buildFrota(snap: Snapshot | undefined, lastKnown: boolean): Frot
   };
 
   const prox = isObj((snap as unknown as Record<string, unknown>).proximity) ? ((snap as unknown as Record<string, unknown>).proximity as Record<string, unknown>) : null;
-  const pct = prox ? chancePerSharePct(prox.chance_per_share_pct) : null;
+  const source = prox ? prox.chance_per_share_source : null;
+  // Base declarada pelo backend (services/proximity.py chance_source): sem base, sem número.
+  const pct = prox && source !== 'none' ? chancePerSharePct(prox.chance_per_share_pct) : null;
+  const basis =
+    source === 'avg'
+      ? 'base: dificuldade média das shares da sessão'
+      : source === 'best'
+        ? 'base: melhor share histórica (não uma share típica; superestima a chance de uma share comum)'
+        : 'base não informada pelo servidor';
   const probability: FrotaReading = {
     key: 'chance',
     label: 'Chance por share (estimativa)',
@@ -155,7 +163,7 @@ export function buildFrota(snap: Snapshot | undefined, lastKnown: boolean): Frot
     note:
       pct === null
         ? 'sem base para a estimativa neste snapshot'
-        : 'estimativa estatística por share · supõe hashes independentes e dificuldade constante · não é prazo nem promessa',
+        : `estimativa estatística por share · ${basis} · supõe hashes independentes e dificuldade constante · não é prazo nem promessa`,
   };
 
   const readings: FrotaReading[] = [

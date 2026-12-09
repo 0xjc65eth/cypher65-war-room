@@ -191,6 +191,15 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(page.getByText('PWM observado')).toBeVisible();
     await expect(page.getByText('45 %')).toBeVisible();
     await expect(page.getByText('Nenhum marco comprovado disponível neste recorte.')).toBeVisible();
+    // Lente: inspecionar a primeira observação (RPM medido zero, não ausente).
+    const lens = page.locator('[aria-label="Valores da observação selecionada"]');
+    await page.getByLabel(/Inspecionar uma observação/).fill('0');
+    await expect(lens).toContainText('59,5 °C');
+    await expect(lens).toContainText('0 RPM');
+    await expect(page.locator('.equip__cursor')).toHaveCount(4);
+    await page.getByRole('button', { name: 'Ver janela inteira' }).click();
+    await expect(page.getByRole('button', { name: 'Focar recorte observado' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/janela inteira consultada \(6 h\)/)).toBeVisible();
     await page.getByLabel('Janela').selectOption('24');
     await expect(page.locator('[data-key="coverage"]')).toContainText('4 observações');
     await checkClean(page, writes);

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useNowMs } from '../../shell/clock';
 import { THERMAL_HOURS, useThermalDevices, useThermalTimeline, type ThermalHours } from './api';
-import { buildThermal, type Lane } from './thermalModel';
+import { buildThermal, lensOf, type Lane } from './thermalModel';
 import { Badge, SourceState } from './parts';
 import '../painel/Painel.css';
 import './Equipamentos.css';
@@ -12,7 +12,17 @@ const H = 56;
 const HOURS_LABEL: Record<ThermalHours, string> = { 1: 'Última hora', 6: 'Últimas 6 horas', 24: 'Últimas 24 horas' };
 
 /** Faixa de um canal: só pontos medidos, quebra em null e lacunas, sem suavização. */
-function LaneChart({ lane, domain, gaps }: { lane: Lane; domain: [number, number]; gaps: [number, number][] }) {
+function LaneChart({
+  lane,
+  domain,
+  gaps,
+  cursorTs,
+}: {
+  lane: Lane;
+  domain: [number, number];
+  gaps: [number, number][];
+  cursorTs: number | null;
+}) {
   const [t0, t1] = domain;
   const x = (t: number) => ((t - t0) / (t1 - t0)) * W;
   const values = lane.segments.flat().map((p) => p.value);
@@ -46,6 +56,7 @@ function LaneChart({ lane, domain, gaps }: { lane: Lane; domain: [number, number
             />
           ),
         )}
+        {cursorTs != null ? <line className="equip__cursor" x1={x(cursorTs)} x2={x(cursorTs)} y1="0" y2={H} /> : null}
       </svg>
     </figure>
   );
@@ -56,6 +67,9 @@ export function EquipThermalTimeline() {
   const nowMs = useNowMs();
   const deviceId = useId();
   const hoursId = useId();
+  const cursorId = useId();
+  const [focused, setFocused] = useState(true);
+  const [cursor, setCursor] = useState<number | null>(null);
   const list = useThermalDevices();
   const devices = Array.isArray(list.data?.devices) ? list.data!.devices!.filter((d) => d && typeof d.id === 'string' && d.id) : [];
   const [picked, setPicked] = useState<string | null>(null);
@@ -63,6 +77,12 @@ export function EquipThermalTimeline() {
   const selected = picked && devices.some((d) => d.id === picked) ? picked : (devices[0]?.id ?? null);
   const tl = useThermalTimeline(selected, hours);
   const m = tl.data ? buildThermal(tl.data, nowMs) : null;
+  const count = m?.samples.length ?? 0;
+  // Sem escolha do operador (ou índice fora do novo conjunto): a observação mais recente.
+  const index = count ? (cursor != null && cursor < count ? cursor : count - 1) : null;
+  const selectedSample = m && index != null ? m.samples[index] : null;
+  const lens = selectedSample ? lensOf(selectedSample) : null;
+  const domain = m ? (focused ? m.domain : (m.fullDomain ?? m.domain)) : null;
   return (
     <div className="painel equip">
       <section className="painel__band" aria-labelledby="thermal-titulo">
@@ -85,7 +105,14 @@ export function EquipThermalTimeline() {
         {devices.length ? (
           <div className="equip__toolbar">
             <label htmlFor={deviceId}>Dispositivo</label>
-            <select id={deviceId} value={selected ?? ''} onChange={(e) => setPicked(e.target.value)}>
+            <select
+              id={deviceId}
+              value={selected ?? ''}
+              onChange={(e) => {
+                setPicked(e.target.value);
+                setCursor(null);
+              }}
+            >
               {devices.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name || 'Dispositivo sem nome'}
@@ -93,7 +120,11 @@ export function EquipThermalTimeline() {
               ))}
             </select>
             <label htmlFor={hoursId}>Janela</label>
-            <select id={hoursId} value={hours} onChange={(e) => setHours(Number(e.target.value) as ThermalHours)}>
+            <select id={hoursId} value={hours} onChange={(e) => {
+                setHours(Number(e.target.value) as ThermalHours);
+                setCursor(null);
+              }}
+            >
               {THERMAL_HOURS.map((h) => (
                 <option key={h} value={h}>
                   {HOURS_LABEL[h]}
@@ -109,14 +140,39 @@ export function EquipThermalTimeline() {
             <p className="painel__note" data-key="coverage">
               {m.coverage}
             </p>
-            {m.domain ? (
-              <div className="equip__lanes">
-                {m.lanes.map((lane) => (
-                  <LaneChart key={lane.key} lane={lane} domain={m.domain!} gaps={m.gaps} />
-                ))}
-              </div>
+            {domain ? (
+              <>
+                <button
+                  type="button"
+                  className="equip__toggle"
+                  aria-pressed={!focused}
+                  onClick={() => setFocused((f) => !f)}
+                >
+                  {focused ? 'Ver janela inteira' : 'Focar recorte observado'}
+                </button>
+                <div className="equip__lanes">
+                  {m.lanes.map((lane) => (
+                    <LaneChart key={lane.key} lane={lane} domain={domain} gaps={m.gaps} cursorTs={selectedSample?.ts ?? null} />
+                  ))}
+                </div>
+                <div className="equip__scrub">
+                  <label htmlFor={cursorId}>
+                    Inspecionar uma observação <span className="equip__v">{lens?.at ?? '—'}</span>
+                  </label>
+                  <input
+                    id={cursorId}
+                    type="range"
+                    min={0}
+                    max={Math.max(0, count - 1)}
+                    value={index ?? 0}
+                    disabled={!count}
+                    aria-valuetext={lens ? `${lens.at}, ${lens.values[0].label.toLowerCase()} ${lens.values[0].value}` : undefined}
+                    onChange={(e) => setCursor(Number(e.target.value))}
+                  />
+                </div>
+              </>
             ) : null}
-            <p className="painel__note">{m.domainText}</p>
+            <p className="painel__note">{focused || !m.fullDomain ? m.domainText : m.fullDomainText}</p>
           </>
         ) : null}
       </section>
@@ -124,11 +180,12 @@ export function EquipThermalTimeline() {
       {m ? (
         <section className="painel__band" aria-labelledby="thermal-lente">
           <h2 className="painel__heading" id="thermal-lente">
-            Última observação {m.latestAt ? `· ${m.latestAt}` : ''}
+            Lente de evidência {lens ? `· ${lens.at}` : ''}
           </h2>
-          {m.latest.length ? (
-            <dl className="equip__summary-grid" aria-label="Valores da última observação">
-              {m.latest.map((v) => (
+          <p className="painel__note">Uma amostra histórica, valores alinhados, sem interpolar lacunas.</p>
+          {lens ? (
+            <dl className="equip__summary-grid" aria-label="Valores da observação selecionada">
+              {lens.values.map((v) => (
                 <div key={v.label}>
                   <dt>{v.label}</dt>
                   <dd>{v.value}</dd>
@@ -138,7 +195,7 @@ export function EquipThermalTimeline() {
           ) : (
             <p className="painel__empty">Nenhuma observação válida nesta janela.</p>
           )}
-          <p className="painel__note">{m.config}</p>
+          <p className="painel__note">{lens ? lens.config : m.config}</p>
         </section>
       ) : null}
 

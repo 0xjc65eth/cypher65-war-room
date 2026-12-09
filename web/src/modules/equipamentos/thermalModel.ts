@@ -103,8 +103,13 @@ export interface ThermalModel {
   stateText: string;
   tone: 'healthy' | 'warning' | 'critical' | 'neutral';
   ageText: string;
+  /** Recorte observado (primeira..última amostra); null sem amostras. */
   domain: [number, number] | null;
+  /** Janela consultada inteira: [generated_at - horas, generated_at]. */
+  fullDomain: [number, number] | null;
   domainText: string;
+  fullDomainText: string;
+  samples: ThermalSample[];
   gaps: [number, number][];
   lanes: Lane[];
   latest: { label: string; value: string }[];
@@ -113,6 +118,21 @@ export interface ThermalModel {
   coverage: string;
   maintenance: string;
   markers: { ts: number; text: string }[];
+}
+
+export interface Lens {
+  at: string;
+  values: { label: string; value: string }[];
+  config: string;
+}
+
+/** Valores alinhados de uma amostra (lente de evidência do legado). */
+export function lensOf(sample: ThermalSample): Lens {
+  return {
+    at: utcText(sample.ts),
+    values: LENS_FIELDS.map((k) => ({ label: FIELDS[k].label, value: fieldValue(sample[k], k) })),
+    config: `Configuração observada: ${fieldValue(sample.frequency_mhz, 'frequency_mhz')} · ${fieldValue(sample.voltage_mv, 'voltage_mv')}. Fonte: ${sample.source || 'axe_telemetry'}; janela média não informada.`,
+  };
 }
 
 function markerText(m: ThermalMarker): string {
@@ -157,9 +177,12 @@ export function buildThermal(data: ThermalTimeline, nowMs: number): ThermalModel
     };
   });
   const last = samples[samples.length - 1];
+  const lens = last ? lensOf(last) : null;
+  const gen = toFiniteNumber(data.generated_at);
   const cov = data.coverage ?? {};
   const n = (v: unknown) => toFiniteNumber(v, 0) ?? 0;
   const hours = toFiniteNumber(data.hours, 1);
+  const fullDomain: [number, number] | null = gen !== null && hours !== null && samples.length ? [gen - hours * 3600, gen] : null;
   return {
     state,
     stateText: THERMAL_STATE_TEXT[state],
@@ -169,13 +192,16 @@ export function buildThermal(data: ThermalTimeline, nowMs: number): ThermalModel
     domainText: domain
       ? `${utcText(domain[0])} → ${utcText(domain[1])} · recorte observado${hours ? `; janela consultada: ${hours} h` : ''}. Escala independente por faixa; áreas cinzas são lacunas de observação, não diagnóstico de falha.`
       : 'Nenhuma observação válida nesta janela; dados ausentes não equivalem a zero.',
+    fullDomain,
+    fullDomainText: fullDomain
+      ? `${utcText(fullDomain[0])} → ${utcText(fullDomain[1])} · janela inteira consultada (${hours} h). Fora das observações não há cobertura comprovada; áreas cinzas são lacunas de observação, não diagnóstico de falha.`
+      : '',
+    samples,
     gaps,
     lanes,
-    latest: last ? LENS_FIELDS.map((k) => ({ label: FIELDS[k].label, value: fieldValue(last[k], k) })) : [],
-    latestAt: last ? utcText(last.ts) : null,
-    config: last
-      ? `Configuração observada: ${fieldValue(last.frequency_mhz, 'frequency_mhz')} · ${fieldValue(last.voltage_mv, 'voltage_mv')}. Fonte: ${last.source || 'axe_telemetry'}; janela média não informada.`
-      : 'Configuração observada: indisponível.',
+    latest: lens ? lens.values : [],
+    latestAt: lens ? lens.at : null,
+    config: lens ? lens.config : 'Configuração observada: indisponível.',
     coverage: `${n(cov.returned)} observações · ${n(cov.gaps)} lacunas de observação · ${n(cov.skipped)} registros ignorados${
       cov.truncated ? ' · Limite atingido: este recorte não cobre necessariamente toda a janela.' : ''
     }${typeof data.generated_at === 'number' ? ` Consulta: ${utcText(data.generated_at)}.` : ''}`,

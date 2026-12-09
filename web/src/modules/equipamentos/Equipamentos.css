@@ -98,3 +98,11 @@
 .equip__lane-line { fill: none; stroke: var(--brand); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .equip__lane-dot { fill: var(--brand); }
 .equip__gap { fill: var(--text-muted); opacity: 0.18; }
+.equip__cursor { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.equip__toggle {
+  margin: 0 0 6px; font: inherit; font-size: 0.75rem; color: var(--text); background: transparent;
+  border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 2px 8px; cursor: pointer;
+}
+.equip__toggle[aria-pressed='true'] { border-color: var(--brand); }
+.equip__scrub { display: grid; gap: 4px; margin: 8px 0; font-size: 0.8125rem; }
+.equip__scrub input { width: 100%; max-width: 100%; }
