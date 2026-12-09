@@ -3939,7 +3939,10 @@ def _device_pool_detection(pool_url) -> dict | None:
     host = _strip_control_chars(det.get("host")).strip()
     if not _valid_pool_host(host):
         return None
-    label = _strip_control_chars(det.get("label")).strip()[:_POOL_LABEL_MAX] or host[:_POOL_LABEL_MAX]
+    label = (
+        _strip_control_chars(det.get("label")).strip()[:_POOL_LABEL_MAX]
+        or host[:_POOL_LABEL_MAX]
+    )
     return {
         "provider_id": det.get("provider_id"),
         "label": label,

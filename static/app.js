@@ -3102,7 +3102,7 @@ dom.walletSave?.addEventListener('click', async () => {
   // external market-offers fetch (E2E terminal tests wait only 1s).
   async function _soloTermCachedSnapshot() {
     if (_lastSnapshot) return _lastSnapshot;
-    const r = await fetch('/api/snapshot');
+    const r = await (typeof authFetch === 'function' ? authFetch('/api/snapshot') : fetch('/api/snapshot'));
     const snap = await r.json();
     _lastSnapshot = snap;
     return snap;
@@ -6920,7 +6920,7 @@ function renderPool(pool, luck) {
   function refreshUntilWalletReady(address, attempt) {
     _walletRefreshTarget = address;
     attempt = attempt || 0;
-    fetch('/api/snapshot')
+    (typeof authFetch === 'function' ? authFetch('/api/snapshot') : fetch('/api/snapshot'))
       .then(function(r) { return r.json(); })
       .then(function(snap) {
         // A newer wallet was connected — this chain is obsolete, stop now.
@@ -8615,7 +8615,9 @@ function renderAccount(acct) {
   }
 
   async function acFetchJson(url, opts) {
-    const res = await fetch(url, opts);
+    // authFetch attaches the Bearer token: without it the server resolves the
+    // caller to the operator's "default" tenant (or 403 once RBAC applies).
+    const res = await authFetch(url, opts);
     if (!res.ok) {
       let msg;
       try { msg = (await res.json()).error; } catch (_) { /* ignore */ }

@@ -139,7 +139,10 @@ def _dict_to_device(d: Any) -> Device:
         device.current_telemetry = tel
     elif _registry and hasattr(_registry, "get_recent_telemetry"):
         try:
-            tel_raw = _registry.get_recent_telemetry(d["id"], limit=1)
+            # Scope to the row's own tenant: the registry fails closed on ''.
+            tel_raw = _registry.get_recent_telemetry(
+                d["id"], limit=1, tenant_id=str(d.get("tenant_id") or "")
+            )
             # Trust only well-formed telemetry payloads (must carry a
             # hashrate key) — legacy broken stubs are ignored.
             if tel_raw:

@@ -82,9 +82,28 @@ def test_no_command_or_mutation_endpoints_in_web_src():
     assert not offenders, offenders
 
 
+# The one sanctioned non-GET call: renewing the login session. It swaps a
+# refresh token for an access token and touches no tenant data or device.
+SESSION = ROOT / "web" / "src" / "api" / "session.ts"
+SESSION_ONLY_PATHS = {"/api/auth/refresh"}
+
+
+def _session_is_refresh_only(text: str) -> bool:
+    return set(_api_paths(text)) == SESSION_ONLY_PATHS and len(RAW_NETWORK.findall(text)) == 1
+
+
+def test_session_module_only_renews_the_login():
+    # Guards the exception below: session.ts may make exactly one raw call,
+    # and only to the refresh endpoint.
+    assert _session_is_refresh_only(SESSION.read_text())
+
+
 def test_no_non_get_methods_in_web_src():
     offenders = [
-        str(f.relative_to(ROOT)) for f in _sources() if FORBIDDEN_METHOD.search(f.read_text())
+        str(f.relative_to(ROOT))
+        for f in _sources()
+        if FORBIDDEN_METHOD.search(f.read_text())
+        and not (f == SESSION and _session_is_refresh_only(f.read_text()))
     ]
     assert not offenders, offenders
 
@@ -93,7 +112,7 @@ def test_network_calls_only_through_api_client():
     offenders = [
         str(f.relative_to(ROOT))
         for f in _sources()
-        if f != CLIENT and RAW_NETWORK.search(f.read_text())
+        if f not in (CLIENT, SESSION) and RAW_NETWORK.search(f.read_text())
     ]
     assert not offenders, offenders
 
