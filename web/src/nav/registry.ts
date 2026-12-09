@@ -46,6 +46,7 @@ export const MODULES: Module[] = [
     group: 'operacao',
     sections: [
       s('frota', 'Frota', 'section-fleet'),
+      s('telemetria', 'Telemetria', 'axe-fleet-panel'),
       s('raio-x', 'Raio-X', 'raio-x'),
       s('dispositivos', 'Dispositivos SHA-256', 'axe-fleet-panel'),
       s('agente-local', 'Agente local', 'remote-panel'),

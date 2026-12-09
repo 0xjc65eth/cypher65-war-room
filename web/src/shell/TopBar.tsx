@@ -1,7 +1,7 @@
 import type { Ref } from 'react';
-import { Link } from 'react-router';
 import { formatAge, freshness, type FreshState } from '../telemetry/freshness';
 import { GROUP_LABELS, type Module, type Section } from '../nav/registry';
+import { useNowMs } from './clock';
 
 export interface TopBarProps {
   module?: Module;
@@ -10,7 +10,6 @@ export interface TopBarProps {
   hasData: boolean;
   connectionError: boolean;
   lastOkAtMs: number | null;
-  nowMs: number;
   /** Abre a barra de comando (Task 6). Sem handler o botão fica desabilitado. */
   onOpenCommand?: () => void;
   commandButtonRef?: Ref<HTMLButtonElement>;
@@ -22,7 +21,19 @@ const FRESH_TEXT: Record<FreshState, string> = {
   unknown: 'sem horário',
 };
 
-function Connection({ snapshotTs, hasData, connectionError, lastOkAtMs, nowMs }: TopBarProps) {
+/** Relógio UTC: assina o tick de 1 s sozinho. */
+function UtcClock() {
+  const nowMs = useNowMs();
+  return (
+    <span className="topbar__clock">
+      <span className="topbar__k">UTC</span> {new Date(nowMs).toISOString().slice(11, 19)}
+    </span>
+  );
+}
+
+/** Único trecho da barra que mostra idade: só ele assina o relógio de 1 s. */
+function Connection({ snapshotTs, hasData, connectionError, lastOkAtMs }: TopBarProps) {
+  const nowMs = useNowMs();
   if (connectionError) {
     const okAge = lastOkAtMs == null ? null : Math.max(0, Math.floor((nowMs - lastOkAtMs) / 1000));
     return (
@@ -45,6 +56,8 @@ function Connection({ snapshotTs, hasData, connectionError, lastOkAtMs, nowMs }:
   const { state, ageSec } = freshness(snapshotTs, nowMs);
   return (
     <div className={`conn conn--${state}`}>
+      {/* key no ts: o anel pulsa uma vez a cada snapshot novo, em vez de girar sem parar. */}
+      {state === 'live' ? <span className="conn__dot" key={String(snapshotTs)} aria-hidden="true" /> : null}
       <span className="conn__state">{FRESH_TEXT[state]}</span>
       <span className="conn__meta">snapshot {formatAge(ageSec)}</span>
     </div>
@@ -55,9 +68,6 @@ export function TopBar(props: TopBarProps) {
   const { module, section, onOpenCommand, commandButtonRef } = props;
   return (
     <header className="topbar">
-      <Link className="topbar__brand" to="/painel">
-        CYPHER65 <span className="topbar__brand-sub">WAR ROOM</span>
-      </Link>
       <nav className="topbar__crumbs" aria-label="Localização">
         {module ? (
           <ol>
@@ -76,8 +86,12 @@ export function TopBar(props: TopBarProps) {
           disabled={!onOpenCommand}
           aria-keyshortcuts="Control+K Meta+K"
         >
+          <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-4-4" />
+          </svg>
           Buscar seção <kbd>⌘K</kbd>
         </button>
+        <UtcClock />
         <Connection {...props} />
       </div>
     </header>

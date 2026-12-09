@@ -58,6 +58,7 @@ from services.poll_compute import (
     select_primary_worker,
     dedup_workers,
     derive_network_values,
+    mempool_mining_values,
     parse_mempool_fees,
     merge_btc_quotes,
     compute_halving_countdown,
@@ -208,6 +209,17 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", os.urandom(32).hex())
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 
+# Cloud only: Render's edge proxy is the peer of every request, so without
+# this every user shares one remote_addr and one rate-limit bucket. Trust only
+# the hop(s) the platform appends (PROXY_FIX_X_FOR, default 1). Never on a
+# self-host, where a client could forge X-Forwarded-For.
+if is_cloud_deploy():
+    from werkzeug.middleware.proxy_fix import ProxyFix
+
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app, x_for=int(os.environ.get("PROXY_FIX_X_FOR", "1") or 1), x_proto=1
+    )
+
 
 # CFO quick-win: gzip/brotli compression of JSON/HTML responses. Transparent
 # to routes (flask-compress wraps the response) — smaller snapshot/history
@@ -291,6 +303,7 @@ app.register_blueprint(axe_fleet_bp, url_prefix="/api/axe-fleet")
 
 # Read-only energy scenarios; never dispatches hardware commands (Issue #837).
 from routes.energy_advisor import create_energy_blueprint
+from routes.thermal_timeline import create_thermal_blueprint
 
 # ── Register Agent API blueprint (SaaS: local agent → cloud dashboard) ───
 app.register_blueprint(agent_bp)
@@ -726,9 +739,8 @@ def add_security_headers(response):
         "Permissions-Policy",
         "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=()",
     )
-    # HSTS only when the deployment is HTTPS. No ProxyFix is configured, so on
-    # Render request.is_secure is False even though TLS terminates at the edge;
-    # is_cloud_deploy() covers that. The plain-HTTP LAN self-host never gets an
+    # HSTS only when the deployment is HTTPS. On cloud deploys ProxyFix reads
+    # X-Forwarded-Proto, and is_cloud_deploy() still covers a missing header. The plain-HTTP LAN self-host never gets an
     # HSTS pin. Conservative: no includeSubDomains, no preload.
     if request.is_secure or is_cloud_deploy():
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
@@ -765,6 +777,7 @@ def add_cache_headers(response):
 from services.db import get_db  # noqa: F401 — re-export (era uma duplicata)
 
 app.register_blueprint(create_energy_blueprint(get_db))
+app.register_blueprint(create_thermal_blueprint(get_db))
 
 # Inject the real get_db factory into the alerts blueprint so it doesn't need
 # to import the app module at runtime (avoids circular dependency).
@@ -792,6 +805,11 @@ init_db()
 from services.tenant import ensure_users_schema as _ensure_users_schema
 
 _ensure_users_schema()
+
+# rental_history is read by the auto-exclusion sweep and the RENTALS panels
+# before any rental is ingested; create it at boot so a fresh DB does not log
+# "no such table" on every pass. Idempotent (CREATE TABLE IF NOT EXISTS).
+_rental_perf._ensure_history_table()
 
 # ── Observability: Sentry (env-gated) + local error-rate sampler ──────────
 # services.sentry_telemetry (Issue #176) centralizes the env-gated init:
@@ -1453,7 +1471,12 @@ def api_tenant_status(tenant_id: str = ""):
     Honest by default: when the tenant row doesn't exist (single-tenant mode)
     the FREE-plan defaults (max 5 workers) are reported — never fabricated.
     """
-    from services.tenant import get_tenant_plan, count_tenant_workers
+    from services.tenant import (
+        PLAN_BLOCK_WINDOW_S,
+        count_plan_blocked_devices,
+        count_tenant_workers,
+        get_tenant_plan,
+    )
 
     plan = get_tenant_plan(tenant_id)
     used = count_tenant_workers(tenant_id)
@@ -1464,6 +1487,10 @@ def api_tenant_status(tenant_id: str = ""):
             "max_workers": plan["max_workers"],
             "used_workers": used,
             "remaining_workers": max(0, plan["max_workers"] - used),
+            "at_limit": used >= plan["max_workers"],
+            # Machines refused by the plan limit recently (None = unknown).
+            "plan_blocked_devices": count_plan_blocked_devices(tenant_id),
+            "plan_blocked_window_s": PLAN_BLOCK_WINDOW_S,
         }
     )
 
@@ -1887,6 +1914,7 @@ _safety_engine = SafetyEngine()
 
 # ── Milestone 9: Alert & Automation engines ──────────────────────────────────
 from core.alerts.alert_engine import AlertEngine
+from core.alerts.fleet_alerts import FleetAlertEvaluator, resolve_cleared_fleet_alerts
 from core.alerts.automation_engine import AutomationEngine
 from services.push_notifier import notify_alert, send_webhook_for_alert
 
@@ -3367,6 +3395,39 @@ def poll_once():
         _poll_start_ts = 0.0
 
 
+_fleet_alert_evaluator = FleetAlertEvaluator()
+
+
+def _evaluate_fleet_alerts() -> list:
+    """Model-aware alerts for every tenant's fleet (agent or server polled).
+
+    Alerts are persisted per device tenant. Push/webhook/in-memory feeds are
+    the operator's own channels, so only the default tenant's alerts go there
+    (a SaaS tenant's machine must never notify the operator's webhook).
+    """
+    try:
+        if not _axe_registry:
+            return []
+        devices = _axe_registry.list_devices(with_telemetry=True)
+        alerts, cleared = _fleet_alert_evaluator.evaluate(devices)
+        if alerts:
+            _alert_engine.persist(alerts)
+            own = [a for a in alerts if (a.tenant_id or "default") == "default"]
+            if own:
+                _alert_engine.dispatch_push(own)
+                _alert_engine.dispatch_webhook(own)
+                for _a in own[:10]:
+                    memory_critical_alerts.append(
+                        _make_memory_alert(_a.ts, _a.severity, _a.category, _a.message)
+                    )
+        if cleared:
+            resolve_cleared_fleet_alerts(DB_PATH, cleared)
+        return alerts
+    except Exception as e:
+        log.warning("[fleet_alerts] error: %s", e)
+        return []
+
+
 def _poll_axe_fleet(ts: int) -> None:
     """Server-side poll of non-agent-managed fleet devices.
 
@@ -3440,14 +3501,21 @@ def _do_poll():
     # All upstream endpoints kicked off simultaneously — wall-time becomes
     # max(latency) instead of sum(latency), removing 15s drift under slow
     # networks. Per-future exception handling isolates single-endpoint failures.
+    # Per-address endpoints are skipped (url None) without a configured
+    # address: an empty path only earns 404/405 from the pool.
+    _addr = (BTC_ADDRESS or "").strip()
     fetch_specs = [
-        ("user", f"{PARASITE_API}/user/{BTC_ADDRESS}", 10),
+        ("user", f"{PARASITE_API}/user/{_addr}" if _addr else None, 10),
         ("pool", f"{PARASITE_API}/pool-stats", 10),
-        ("account", f"{PARASITE_API}/account/{BTC_ADDRESS}", 10),
+        ("account", f"{PARASITE_API}/account/{_addr}" if _addr else None, 10),
         ("leaderboard", f"{PARASITE_API}/leaderboard?limit=100", 10),
         (
             "highest",
-            f"{PARASITE_API}/highest-diff?type=user-diffs&address={BTC_ADDRESS}&limit=30",
+            (
+                f"{PARASITE_API}/highest-diff?type=user-diffs&address={_addr}&limit=30"
+                if _addr
+                else None
+            ),
             10,
         ),
         ("net_height", f"{MEMPOOL_API}/blocks/tip/height", 6),
@@ -3493,14 +3561,15 @@ def _do_poll():
         # Cache recente — pula fetch, usa o cache existente
         fetch_specs.append(("btc", None, 0))
 
+    # Network hashrate: mempool.space /v1/mining/hashrate/3d (JSON, H/s).
+    # blockchain.info /q/hashrate went 404 (Dec 2026); its difficulty endpoint
+    # still answers and stays the primary difficulty source.
+    fetch_specs.append(("net_mining", f"{MEMPOOL_API}/v1/mining/hashrate/3d", 8))
+
     # blockchain.info /q/* endpoints return PLAIN TEXT (not JSON), so they
-    # live in a separate text-fetch fan-out below. mempool.space /v1/difficulty
-    # has been deprecated (~Oct 2024) and returns 404; blockchain.info is the
-    # most reliable public source for current_difficulty + network hashrate as
-    # of late 2024 / 2025 / 2026.
+    # live in a separate text-fetch fan-out below.
     bc_specs = [
         ("bc_diff", "https://blockchain.info/q/getdifficulty", 8),
-        ("bc_hashrate", "https://blockchain.info/q/hashrate", 8),
     ]
     bc_results = {key: None for key, _, _ in bc_specs}
 
@@ -3555,8 +3624,11 @@ def _do_poll():
     network_height_data = results["net_height"]
     # blockchain.info is the primary source for difficulty + hashrate (mempool.space
     # /v1/difficulty was deprecated Oct 2024 and always returns 404).
+    mp_diff_val, mp_hashrate_ghs = mempool_mining_values(results.get("net_mining"))
     bc_diff_val = safe_num_from_str(bc_results.get("bc_diff"))
-    bc_hashrate_val = safe_num_from_str(bc_results.get("bc_hashrate"))
+    if bc_diff_val is None:
+        bc_diff_val = mp_diff_val
+    bc_hashrate_val = mp_hashrate_ghs
     network_height = (
         network_height_data if isinstance(network_height_data, int) else None
     )
@@ -4239,7 +4311,10 @@ def _do_poll():
         conn = get_db()
         c = conn.cursor()
         c.execute(
-            "SELECT * FROM alerts WHERE ts > ? ORDER BY ts DESC LIMIT 12",
+            # Operator snapshot: only the operator's own alerts. Named
+            # tenants' fleet alerts share this table and must not leak here.
+            "SELECT * FROM alerts WHERE ts > ? AND COALESCE(tenant_id, 'default')='default' "
+            "ORDER BY ts DESC LIMIT 12",
             (int(time.time()) - 604800,),
         )
         recent_alerts = [dict(r) for r in c.fetchall()]
@@ -4422,6 +4497,8 @@ def _do_poll():
     except Exception as e:
         log.warning("[alert_automation] error: %s", e)
 
+    _evaluate_fleet_alerts()
+
     latest_snapshot = {
         "ts": ts,
         "btc_address": BTC_ADDRESS,
@@ -4445,6 +4522,8 @@ def _do_poll():
             "difficulty": current_difficulty,
             "hashrate": net_hashrate,
             "stale": network_stale,
+            # Poll ran and no source (nor a real cached value) answered.
+            "unavailable": network_height is None and current_difficulty is None,
         },
         "btc_price": {
             "usd": btc_usd,
@@ -4455,6 +4534,8 @@ def _do_poll():
             "krw": btc_krw,
             "cny": btc_cny,
             "stale": btc_price_stale,
+            # Poll ran and no price source (nor a real cached price) answered.
+            "unavailable": btc_usd is None,
             "_source": (
                 "binance+coingecko+mempool" if _mempool_live else "binance+coingecko"
             ),
@@ -5387,8 +5468,15 @@ def _get_best_diff_history(
 # END of this file keeps `api_block_hunt` below working unchanged.
 
 
+# Snapshot keys a named tenant may see: public network context only. The
+# worker/account side of latest_snapshot belongs to the operator.
+_BLOCK_HUNT_PUBLIC_KEYS = ("ts", "network", "btc_price", "mempool_fees", "halving")
+
+
 @app.route("/api/block-hunt", methods=["GET"])
-def api_block_hunt():
+@require_tenant
+@role_required("viewer")
+def api_block_hunt(tenant_id: str = ""):
     """Return the Block Hunt panel: network stats, user stats, probabilities
     and network comparison metrics.
 
@@ -5396,7 +5484,10 @@ def api_block_hunt():
     hashrate using the Poisson model in services/probability.
     Same payload is injected into /api/snapshot under `block_hunt`.
     """
-    payload = _compute_block_hunt(latest_snapshot)
+    snap = latest_snapshot or {}
+    if (tenant_id or "default") != "default":
+        snap = {k: snap[k] for k in _BLOCK_HUNT_PUBLIC_KEYS if k in snap}
+    payload = _compute_block_hunt(snap)
     return jsonify({"success": True, "ts": int(time.time()), **payload})
 
 
@@ -8307,13 +8398,33 @@ def api_opportunities_compare():
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 
+# Charts a named tenant may read: only proximity_history carries tenant_id.
+_TENANT_CHARTS = ("hashrate", "bestdiff", "net")
+
+
 @app.route("/api/chart-data")
-def api_chart_data():
+@require_tenant
+@role_required("viewer")
+def api_chart_data(tenant_id: str = ""):
     """Return historical chart data for the 4 charts.
     Params: chart (hashrate|pool|bestdiff|net), range (1h|6h|24h|7d|all).
     Reads from proximity_history table (sampled every ~60s)."""
     chart = request.args.get("chart", "hashrate")
     rng = request.args.get("range", "1h")
+    tid = tenant_id or "default"
+    operator = tid == "default"
+    # snapshots, share_timeline and the live share session are operator-only.
+    if not operator and chart not in _TENANT_CHARTS:
+        return (
+            jsonify(
+                {
+                    "error": "forbidden",
+                    "code": "OPERATOR_SCOPED_DATA",
+                    "detail": "this chart is not tenant-partitioned",
+                }
+            ),
+            403,
+        )
     # R1 (PRO tier): 30d/all history is a PRO feature. Off-by-default — the
     # gate only fires when the operator sets PRO_LICENSE_KEYS and the caller
     # has no valid key; otherwise is_pro() is True in open mode.
@@ -8457,14 +8568,14 @@ def api_chart_data():
         if chart == "hashrate":
             c.execute(
                 "SELECT ts, worker_hashrate FROM proximity_history "
-                "WHERE ts > ? AND worker_hashrate > 0 ORDER BY ts ASC LIMIT ?",
-                (cutoff, limit),
+                "WHERE ts > ? AND tenant_id = ? AND worker_hashrate > 0 ORDER BY ts ASC LIMIT ?",
+                (cutoff, tid, limit),
             )
         elif chart == "bestdiff":
             c.execute(
                 "SELECT ts, best_diff FROM proximity_history "
-                "WHERE ts > ? AND best_diff > 0 ORDER BY ts ASC LIMIT ?",
-                (cutoff, limit),
+                "WHERE ts > ? AND tenant_id = ? AND best_diff > 0 ORDER BY ts ASC LIMIT ?",
+                (cutoff, tid, limit),
             )
         elif chart == "pool":
             # Pool hashrate not in proximity_history; use snapshots table
@@ -8476,8 +8587,8 @@ def api_chart_data():
         elif chart == "net":
             c.execute(
                 "SELECT ts, network_difficulty FROM proximity_history "
-                "WHERE ts > ? AND network_difficulty > 0 ORDER BY ts ASC LIMIT ?",
-                (cutoff, limit),
+                "WHERE ts > ? AND tenant_id = ? AND network_difficulty > 0 ORDER BY ts ASC LIMIT ?",
+                (cutoff, tid, limit),
             )
         rows = c.fetchall()
         conn.close()
@@ -8496,6 +8607,9 @@ def api_chart_data():
     shares = None
     try:
         import bisect
+
+        if not operator:
+            raise LookupError("share_timeline is operator-only")
 
         conn = get_db()
         c = conn.cursor()
@@ -8527,11 +8641,15 @@ def api_chart_data():
                     buckets[idx] += 1
             shares = buckets
         conn.close()
+    except LookupError:
+        pass
     except Exception as e:
         logging.getLogger("cypher65").warning("[chart-data] events: %s", e)
 
-    # Fallback: if no history data, return current snapshot value as single point
-    if not labels:
+    # Fallback: if no history data, return current snapshot value as single point.
+    # The worker side of latest_snapshot is the operator's: named tenants get
+    # the public network fallback only, and an empty series otherwise.
+    if not labels and (operator or chart == "net"):
         # Audit 2026-08-02: latest_snapshot is None before the first poll
         # completes (and in tests) — .get() on None raised AttributeError (500)
         # for any chart request hitting the fallback. The snapshot dict also

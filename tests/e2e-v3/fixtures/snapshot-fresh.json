@@ -1,9 +1,10 @@
 {
-  "_comment": "Test data only (Playwright v3). ts, worker.lastSubmission and axe_fleet[].ts are overwritten at request time by tests/e2e-v3/shell.spec.js. axe_fleet uses the flat shape the backend produces (app.py _cache_axe_telemetry).",
+  "_comment": "Test data only (Playwright v3). ts, worker.lastSubmission, all_workers[].lastSubmission and axe_fleet[].ts are overwritten at request time by tests/e2e-v3/support/net.js. axe_fleet uses the flat shape the backend produces (app.py _cache_axe_telemetry). worker/all_workers use the backend keys (services/polling.py: name, id, hashrate, bestDifficulty, lastSubmission).",
   "ts": 0,
   "worker": {
-    "workerName": "e2e-test-worker",
+    "name": "e2e-test-worker",
     "hashrate": 1250000000000,
+    "bestDifficulty": "4.5G",
     "lastSubmission": 0,
     "stale": false
   },
@@ -13,12 +14,20 @@
   },
   "all_workers": [
     {
-      "workerName": "e2e-test-worker",
-      "hashrate": 1250000000000
+      "id": "e2e-1",
+      "name": "e2e-test-worker",
+      "hashrate": 1250000000000,
+      "bestDifficulty": "4.5G",
+      "lastSubmission": 0,
+      "is_primary": true
     },
     {
-      "workerName": "e2e-test-worker-2",
-      "hashrate": 980000000000
+      "id": "e2e-2",
+      "name": "e2e-test-worker-2",
+      "hashrate": 980000000000,
+      "bestDifficulty": "1.1G",
+      "lastSubmission": 0,
+      "is_primary": false
     }
   ],
   "axe_fleet": [

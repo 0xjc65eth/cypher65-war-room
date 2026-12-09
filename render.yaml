@@ -35,13 +35,17 @@ services:
     name: cypher65-war-room
     runtime: python
     plan: free            # $0 — persistence via GITHUB_TOKEN remote backup (see above)
-    buildCommand: pip install -r requirements.txt
+    # The v3 UI (/v3) is a Vite build: web/dist is gitignored, so build it
+    # here. Render's native Python runtime ships Node and npm.
+    buildCommand: pip install -r requirements.txt && cd web && npm ci && npm run build
     startCommand: python app.py
     healthCheckPath: /api/healthz
     autoDeploy: true
     envVars:
       - key: PYTHON_VERSION
         value: "3.13"
+      - key: NODE_VERSION
+        value: "20"            # same as CI's v3-web job
       - key: PORT
         value: 8765
       # ── Wallet to monitor (OPTIONAL — do not set a default address).
@@ -56,7 +60,12 @@ services:
       - key: SECRET_KEY
         generateValue: true   # required on cloud; boot aborts if missing (Issue #535)
       # Optional: API_KEY / TENANT_API_KEYS to lock mutations / private deploys.
-      # Public /api/snapshot stays open by design unless those keys are set.
+      # Multi-user: a cloud deploy never runs in open mode. Every visitor needs
+      # an account (register/login); loopback is not the operator here because
+      # Render's proxy reaches the app as 127.0.0.1. ProxyFix trusts the last
+      # X-Forwarded-For hop (PROXY_FIX_X_FOR, default 1) for per-user limits.
+      # /api/snapshot answers everyone, but a visitor without login only sees
+      # its own empty tenant (no operator data) on a cloud deploy.
       # Optional: SENTRY_DSN for error monitoring (env-gated; unset = no SDK).
       # ── Paywall / licensing (Issue #256) ─────────────────────────────────
       # PRO_KEYS_DB=1 ATIVA o gate de licensing: features PRO (proximity,
