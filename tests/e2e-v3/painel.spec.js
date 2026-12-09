@@ -120,6 +120,20 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(page.getByRole('table')).toHaveCount(0);
   });
 
+  test('/v3/painel/estado: seção migrada, sem frota no stub = SEM FROTA, nada inventado', async ({ page }) => {
+    const writes = trackWrites(page);
+    await page.goto('/v3/painel/estado');
+    await expect(page.getByText('Ainda no painel atual')).toHaveCount(0);
+    await expect(page.locator('.estado__badge')).toHaveText('SEM FROTA');
+    await expect(page.locator('.estado__card[data-key="attention"] .estado__value')).toHaveText('—');
+    await expect(page.locator('.estado__card[data-key="lost"] .estado__value')).toHaveText('—');
+    await expect(page.getByRole('heading', { name: 'Evidência da operação' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'abrir diagnóstico' })).toHaveAttribute('href', '/v3/equipamentos/telemetria');
+    expect(await cspViolations(page)).toEqual([]);
+    expect(await seriousAxeViolations(page)).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
   test('axe: console sem violações serious/critical (ao vivo, velho, sem conexão)', async ({ page, net }) => {
     await page.goto('/v3/painel/console');
     await expect(table(page)).toBeVisible();

@@ -219,8 +219,10 @@ describe('PainelConsole', () => {
     expect(screen.queryByRole('region', { name: 'Worker' })).toBeNull();
   });
 
-  it('/v3/painel/estado stays a pending section', () => {
+  it('/v3/painel/estado renders the migrated section (lazy chunk), not the pending notice', async () => {
+    vi.useRealTimers();
     renderAt('/v3/painel/estado');
-    expect(screen.getByText('Ainda no painel atual')).toBeInTheDocument();
+    expect(await screen.findByText('Evidência da operação')).toBeInTheDocument();
+    expect(screen.queryByText('Ainda no painel atual')).toBeNull();
   });
 });
