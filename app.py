@@ -8914,9 +8914,17 @@ def api_ai_query(tenant_id: str = ""):
     if not query:
         return jsonify({"error": "query is required"}), 400
 
+    # The poll snapshot is the operator's wallet/fleet telemetry: only the
+    # operator's own tenant gets it as context; any other tenant gets the
+    # public network view (no wallet, worker, account or operator fleet).
+    snapshot = latest_snapshot if latest_snapshot.get("ts") else {}
+    if (tenant_id or "default") != "default":
+        from routes.dashboard_routes import public_snapshot_view
+
+        snapshot = public_snapshot_view(snapshot)
+        snapshot.pop("axe_fleet", None)
+
     def generate():
-        # Use the global latest_snapshot as context
-        snapshot = latest_snapshot if latest_snapshot.get("ts") else {}
         for chunk in stream_response(query, snapshot):
             yield f"data: {chunk}\n\n"
 

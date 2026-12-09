@@ -34,6 +34,30 @@ log = logging.getLogger("cypher65.dashboard")
 dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/api")
 
 
+# Snapshot keys any tenant may see: public network context plus its own
+# (registry-filtered) fleet. Everything else in the poll snapshot is the
+# operator's wallet/account telemetry.
+PUBLIC_SNAPSHOT_KEYS = frozenset(
+    {
+        "ts",
+        "pool",
+        "network",
+        "btc_price",
+        "mempool_fees",
+        "halving",
+        "axe_fleet",
+        "market_data",
+        "market_highlights",
+        "health",
+    }
+)
+
+
+def public_snapshot_view(snap: dict) -> dict:
+    """The part of a poll snapshot that is not operator-private."""
+    return {key: value for key, value in (snap or {}).items() if key in PUBLIC_SNAPSHOT_KEYS}
+
+
 def _operator_only(view):
     """Fail closed for legacy tables that do not carry tenant_id."""
 
@@ -95,19 +119,7 @@ def api_snapshot(tenant_id: str = ""):
         # the pool, host and hashrate of the instance owner's ASICs. A named
         # tenant gets its own detection through /api/session-snapshot, which
         # runs _build_snapshot with that tenant's id (fail-closed by omission).
-        public_keys = {
-            "ts",
-            "pool",
-            "network",
-            "btc_price",
-            "mempool_fees",
-            "halving",
-            "axe_fleet",
-            "market_data",
-            "market_highlights",
-            "health",
-        }
-        snap = {key: value for key, value in snap.items() if key in public_keys}
+        snap = {key: value for key, value in snap.items() if key in PUBLIC_SNAPSHOT_KEYS}
         # The tenant's own active alerts (fleet alerts are tenant-scoped).
         snap["alerts_recent"] = _tenant_active_alerts(tenant_id)
         snap["tenant_scope"] = tenant_id
