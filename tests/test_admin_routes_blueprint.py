@@ -50,6 +50,7 @@ GATED_ROUTES = [
     ("GET", "/api/admin/postgres-readiness", {}),
     ("GET", "/api/admin/conversion", {}),
     ("GET", "/api/admin/rentals/accepted-recos", {}),
+    ("GET", "/api/admin/metrics", {}),
 ]
 
 # Lacuna fechada na Issue #496: `/api/admin/sessions` era a única rota
@@ -117,6 +118,7 @@ def test_admin_url_map_is_the_expected_set():
         "/api/admin/postgres-readiness": "GET",
         "/api/admin/conversion": "GET",
         "/api/admin/rentals/accepted-recos": "GET",
+        "/api/admin/metrics": "GET",  # V2 · E1.3 (new, gated)
     }
     actual = {
         rule: next(m for m in r.methods if m not in ("HEAD", "OPTIONS"))

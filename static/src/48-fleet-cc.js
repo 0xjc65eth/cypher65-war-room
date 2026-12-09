@@ -316,8 +316,46 @@
     _ccRenderFleet();
   }
 
+  // Plan-limit notice from /api/tenant/status. Pure: returns null when there
+  // is nothing to say, else the sentence to show. Never guesses a count.
+  function fleetPlanNotice(status) {
+    if (!status || typeof status !== 'object') return null;
+    const max = Number(status.max_workers);
+    const used = Number(status.used_workers);
+    if (!isFinite(max) || max <= 0 || !isFinite(used)) return null;
+    const blocked = Number.isInteger(status.plan_blocked_devices) ? status.plan_blocked_devices : null;
+    if (used < max && !blocked) return null;
+    const plan = status.plan === 'free' ? 'grátis' : String(status.plan || 'atual');
+    let text = 'Plano ' + plan + ': ' + used + ' de ' + max + ' máquinas monitoradas.';
+    if (blocked) {
+      text += ' ' + blocked + (blocked === 1 ? ' máquina foi recusada' : ' máquinas foram recusadas') + ' nas últimas 24 h por limite do plano e não aparecem aqui.';
+    } else {
+      text += ' Limite atingido: novas máquinas serão recusadas.';
+    }
+    text += status.tenant_id === 'default'
+      ? ' Para monitorar mais, aumente SELF_HOST_MAX_WORKERS no servidor.'
+      : ' Para monitorar mais, o administrador do servidor precisa aumentar o limite desta conta.';
+    return text;
+  }
+
+  let _ccPlanNoticeAt = 0;
+  async function _ccRefreshPlanNotice() {
+    if (!dom.fccPlanNotice) return;
+    // Plan usage changes slowly: refresh at most once a minute.
+    if (Date.now() - _ccPlanNoticeAt < 60000) return;
+    _ccPlanNoticeAt = Date.now();
+    let text = null;
+    try {
+      const r = await authFetch('/api/tenant/status');
+      if (r.ok) text = fleetPlanNotice(await r.json());
+    } catch (e) { text = null; }
+    dom.fccPlanNotice.textContent = text || '';
+    dom.fccPlanNotice.hidden = !text;
+  }
+
   // Source availability is separate from the registered devices' health.
   async function fetchFleetCommandCenter() {
+    _ccRefreshPlanNotice();
     const generation = ++_ccFetchGeneration;
     if (!_ccHasSnapshot) { _ccEvidenceState = 'loading'; _ccRenderFleet(); }
     try {

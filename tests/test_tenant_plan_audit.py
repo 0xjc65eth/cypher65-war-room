@@ -297,6 +297,37 @@ class TestTenantStatusEndpoint:
         assert data["used_workers"] == 1
         assert data["remaining_workers"] == 1
 
+    def test_reports_machines_refused_by_the_plan(self, client, tenant_db, monkeypatch):
+        import time as _time
+
+        monkeypatch.setenv("SECRET_KEY", "tenant-plan-test-secret-0123456789abcdef")
+        _seed_tenant(tenant_db, "farm", max_workers=1)
+        _seed_axe_device(tenant_db, "d1", "A", "10.0.0.1", "farm")
+        plan_block = {"reason": "plan_worker_limit"}
+        # Same IP refused twice counts once; old, other-reason and other-tenant
+        # rows are ignored.
+        log_audit("farm", "agent.register_blocked", target="10.0.0.2", details=plan_block)
+        log_audit("farm", "agent.register_blocked", target="10.0.0.2", details=plan_block)
+        log_audit("farm", "agent.register_blocked", target="10.0.0.3", details=plan_block)
+        log_audit("farm", "agent.register_blocked", target="10.0.0.4", details={"reason": "INVALID_IP"})
+        log_audit("other", "agent.register_blocked", target="10.0.0.9", details=plan_block)
+        conn = sqlite3.connect(tenant_db)
+        conn.execute(
+            "INSERT INTO audit_logs (ts, tenant_id, action, target, details) VALUES (?,?,?,?,?)",
+            (int(_time.time()) - 3 * 86400, "farm", "agent.register_blocked", "10.0.0.5",
+             json.dumps(plan_block)),
+        )
+        conn.commit()
+        conn.close()
+        token = create_token(subject="farm")
+
+        data = client.get(
+            "/api/tenant/status", headers={"Authorization": f"Bearer {token}"}
+        ).get_json()
+        assert data["at_limit"] is True
+        assert data["plan_blocked_devices"] == 2
+        assert data["plan_blocked_window_s"] == 86400
+
     def test_defaults_when_no_tenant_row(self, client, tenant_db, monkeypatch):
         monkeypatch.setenv("SECRET_KEY", "tenant-plan-test-secret-0123456789abcdef")
         token = create_token(subject="ghost")
