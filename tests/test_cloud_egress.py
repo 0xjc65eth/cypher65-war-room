@@ -9,6 +9,7 @@ import app as app_module
 from axe_fleet.connector import AxeOSConnector, CloudEgressBlocked
 from axe_fleet.scanner import diagnose_host
 from core.registry.detector import detect_firmware
+from tests.cloud_operator import act_as_cloud_operator
 
 app = app_module.app
 
@@ -51,6 +52,7 @@ class TestCloudEgress:
 
     def test_refresh_refuses_private_ip_and_hostname(self, client, monkeypatch):
         monkeypatch.setenv("RENDER", "true")
+        act_as_cloud_operator(client, monkeypatch)
         import axe_fleet.routes as routes
 
         class _Registry:
@@ -76,6 +78,7 @@ class TestCloudEgress:
 
     def test_diagnose_refuses_private_ip_and_hostname(self, client, monkeypatch):
         monkeypatch.setenv("RENDER", "true")
+        act_as_cloud_operator(client, monkeypatch)
         with patch("requests.get") as requests_get, patch(
             "socket.socket"
         ) as sock, patch("socket.create_connection") as connect, patch(
@@ -91,6 +94,7 @@ class TestCloudEgress:
 
     def test_add_refuses_hostname_and_keeps_literal_queue(self, client, monkeypatch):
         monkeypatch.setenv("RENDER", "true")
+        act_as_cloud_operator(client, monkeypatch)
         import axe_fleet.routes as routes
 
         class _Registry:
@@ -137,6 +141,7 @@ class TestCloudEgress:
 
     def test_scan_still_refuses(self, client, monkeypatch):
         monkeypatch.setenv("RENDER", "true")
+        act_as_cloud_operator(client, monkeypatch)
         with patch("axe_fleet.scanner.scan_subnet") as scan, patch(
             "requests.get"
         ) as requests_get, patch("socket.socket") as sock, patch(

@@ -29,6 +29,7 @@ settings_bp = Blueprint("settings", __name__, url_prefix="/api")
 
 @settings_bp.route("/settings", methods=["GET"])
 @require_tenant
+@role_required("viewer")
 def api_settings_get(tenant_id: str = ""):
     s = load_settings(tenant_id=tenant_id)
     out = []

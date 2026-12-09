@@ -784,6 +784,31 @@ def build_operations_overview(snapshot: dict, now: Optional[int] = None) -> dict
     }
 
 
+def _overlay_live_fleet(fleet: list) -> list:
+    """Snapshot fleet entries updated/extended by the live write-through
+    cache (keyed by device_id). Order: snapshot order, then new devices."""
+    try:
+        from services import state as _state
+
+        live = dict(getattr(_state, "axe_telemetry_cache", {}) or {})
+    except Exception:
+        live = {}
+    if not live:
+        return list(fleet)
+    out, seen = [], set()
+    for entry in fleet:
+        did = entry.get("device_id") or entry.get("id")
+        if did in live and isinstance(live[did], dict):
+            out.append(live[did])
+        else:
+            out.append(entry)
+        seen.add(did)
+    for did, entry in live.items():
+        if did not in seen and isinstance(entry, dict):
+            out.append(entry)
+    return out
+
+
 def enrich_snapshot(snapshot: dict, axe_registry=None) -> dict:
     """Take a raw snapshot dict and enrich it with market_data, auto_pilot,
     command_center, block_hunt, and affiliate links. Returns a NEW dict
@@ -799,7 +824,10 @@ def enrich_snapshot(snapshot: dict, axe_registry=None) -> dict:
     try:
         from services.tenant import get_tenant_id as _resolve_tenant
 
-        _fleet = resp.get("axe_fleet") or []
+        # The snapshot is frozen at the last poll cycle, but agent pushes are
+        # written through to axe_telemetry_cache immediately. Overlay the live
+        # cache so a just-connected machine shows up now, not one cycle later.
+        _fleet = _overlay_live_fleet(resp.get("axe_fleet") or [])
         # Auto-discover the axe registry: use the caller-supplied one, or
         # import from axe_fleet.routes (set by init_routes() at boot).
         _reg = axe_registry

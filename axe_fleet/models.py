@@ -464,6 +464,27 @@ def infer_capabilities(system_info: dict) -> dict:
     return caps
 
 
+def derived_efficiency_jth(telemetry: dict):
+    """(J/TH, calculated?) — the firmware's value when it reports one,
+    otherwise power ÷ TH/s when both are measured and positive. Never a
+    made-up number: a missing sensor gives (None, False)."""
+    tel = telemetry or {}
+
+    def _pos(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value) if value == value and 0 < value < float("inf") else None
+
+    reported = _pos(tel.get("efficiency_jth"))
+    if reported is not None:
+        return reported, False
+    watts = _pos(tel.get("power_watts"))
+    hashrate = _pos(tel.get("hashrate_hs"))
+    if watts is None or hashrate is None:
+        return None, False
+    return round(watts / (hashrate / 1e12), 2), True
+
+
 def infer_health_score(telemetry: dict) -> int:
     """Calculate health score 0-100 for a device based on telemetry.
     Components: hashrate ratio, temperature, HW errors, uptime."""

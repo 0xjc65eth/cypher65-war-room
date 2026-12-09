@@ -55,6 +55,24 @@ def _operator_only(view):
     return wrapped
 
 
+def _tenant_active_alerts(tenant_id: str, limit: int = 12) -> list:
+    """Active alerts of one tenant, newest first ([] on read failure)."""
+    try:
+        conn = get_db()
+        rows = conn.execute(
+            "SELECT id, ts, severity, category, message, device_id, alert_type FROM alerts "
+            "WHERE active=1 AND tenant_id=? ORDER BY ts DESC LIMIT ?",
+            (tenant_id, limit),
+        ).fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+    except Exception as e:
+        logging.getLogger(__name__).warning(
+            "[snapshot] tenant alerts read failed: %s", e
+        )
+        return []
+
+
 @dashboard_bp.route("/snapshot")
 @require_tenant
 def api_snapshot(tenant_id: str = ""):
@@ -92,6 +110,8 @@ def api_snapshot(tenant_id: str = ""):
             "health",
         }
         snap = {key: value for key, value in snap.items() if key in public_keys}
+        # The tenant's own active alerts (fleet alerts are tenant-scoped).
+        snap["alerts_recent"] = _tenant_active_alerts(tenant_id)
         snap["tenant_scope"] = tenant_id
         snap["data_scope"] = "global_public+tenant_fleet"
     # Issue #206: SLI de frescura do market — uma amostra por ciclo (age do
@@ -439,8 +459,9 @@ def api_monte_carlo():
 
 
 @dashboard_bp.route("/proximity")
-@_operator_only
+# Paywall first: the deploy check expects 402 from a caller without a key.
 @pro_required
+@_operator_only
 def api_proximity():
     """Returns the current proximity meter payload PLUS a 24h history slice
     for the front-end mini-chart. History is read from the proximity_history
