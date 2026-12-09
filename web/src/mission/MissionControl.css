@@ -130,3 +130,27 @@
 .mc-log__row--warn .mc-log__sev { color: var(--amber); }
 .mc-log__row--info .mc-log__sev { color: var(--text-muted); }
 .mc-log__msg { color: var(--text); overflow-wrap: anywhere; }
+
+/* ── Alternador 2D | 3D e demonstração ────────────────── */
+.mc-viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 14px 0; }
+.mc-viewbar .mc-note { margin: 0; }
+.mc-toggle { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.mc-toggle__btn {
+  min-width: 44px; min-height: 32px; padding: 4px 10px; font: inherit; font-family: var(--font-mono);
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: var(--text-muted);
+  background: transparent; border: 0; cursor: pointer;
+}
+.mc-toggle__btn + .mc-toggle__btn { border-left: 1px solid var(--border-strong); }
+.mc-toggle__btn[aria-pressed='true'] { color: var(--bg); background: var(--text); }
+.mc-toggle__btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.mc-panel--3d { border-top: 0; }
+.mc-sublist { margin-top: 10px; }
+.mc-h--sub { margin-bottom: 6px; }
+.mc-demo { border: 1px solid var(--border-strong); }
+.mc-demo .mc-viewbar { padding: 0 0 10px; }
+.mc-demo__badge {
+  margin: 0; padding: 3px 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+  color: var(--scene-demo, #9b8cff); background: var(--scene-overlay-bg, #0f1113);
+  border: 1px dashed var(--scene-demo, #9b8cff); border-radius: var(--radius);
+}
+.mc-empty__text { margin: 0 0 10px; }
