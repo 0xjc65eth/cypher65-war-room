@@ -1149,7 +1149,11 @@
     // ── SSE live stream ── subscribe to push updates at ~3s intervals
     // Fallback: if EventSource fails, the regular 15s poll still works.
     try {
-      if (typeof EventSource !== 'undefined') {
+      // EventSource cannot send the account token and /api/stream carries the
+      // operator's live worker metrics, so named accounts stay on the poll.
+      var _sseSession = typeof authLoadSession === 'function' ? authLoadSession() : null;
+      var _sseNamedTenant = !!(_sseSession && _sseSession.access_token && _sseSession.tenant_id && _sseSession.tenant_id !== 'default');
+      if (typeof EventSource !== 'undefined' && !_sseNamedTenant) {
         var es = new EventSource('/api/stream');
         var sseRetries = 0;
         var sseLastErrorTs = 0;

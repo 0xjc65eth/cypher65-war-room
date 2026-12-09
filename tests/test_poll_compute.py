@@ -736,3 +736,15 @@ def test_event_stats_same_timestamps_no_division_by_zero():
           "share_submit_history": [100, 100], "last_submit_ts": 100}
     es, _, _ = compute_event_stats(tl, now=1000)
     assert es["rolling_shares_per_hour"] == 0.0  # span == 0 → guard
+
+
+def test_mempool_mining_values_converts_hs_to_ghs():
+    from services.poll_compute import mempool_mining_values
+
+    assert mempool_mining_values({"currentHashrate": 9.0e20, "currentDifficulty": 1.45e14}) == (
+        1.45e14,
+        9.0e11,
+    )
+    assert mempool_mining_values(None) == (None, None)
+    assert mempool_mining_values({"currentHashrate": 0, "currentDifficulty": "x"}) == (None, None)
+    assert mempool_mining_values({"currentHashrate": True}) == (None, None)

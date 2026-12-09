@@ -26,6 +26,7 @@ from axe_fleet.scanner import (
 )
 
 import app as _app_module
+from tests.cloud_operator import act_as_cloud_operator
 
 app = _app_module.app
 
@@ -552,6 +553,7 @@ class TestScanRoutes:
         empty-subnets-on-cloud behaviour lives in suggest_subnets itself,
         covered by TestSuggestSubnets.test_cloud_deploy_returns_empty.)"""
         monkeypatch.setenv("RENDER", "true")
+        act_as_cloud_operator(client, monkeypatch)
         try:
             with patch(
                 "axe_fleet.scanner.suggest_subnets", return_value=["10.1.2.0/24"]
@@ -568,6 +570,7 @@ class TestScanRoutes:
         block it server-side (no useless 250-host probe fan-out) and point
         at the local agent."""
         monkeypatch.setenv("RENDER", "true")
+        act_as_cloud_operator(client, monkeypatch)
         try:
             with patch("axe_fleet.scanner.scan_subnet") as mock_scan:
                 resp = client.post(

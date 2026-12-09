@@ -9,6 +9,7 @@
     "test:e2e:headed": "npx playwright test --headed",
     "test:e2e:debug": "npx playwright test --debug",
     "test:e2e:report": "npx playwright show-report e2e-report",
+    "test:e2e:v3": "npm --prefix web run build && npx playwright test -c playwright.v3.config.js",
     "gen:qr-golden": "node scripts/gen_qr_golden.cjs",
     "audit:ui": "node scripts/audit_ui.cjs",
     "audit:ui:all": "node scripts/audit_ui.cjs --all",

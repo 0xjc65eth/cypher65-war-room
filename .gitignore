@@ -16,6 +16,8 @@ backup*
 node_modules/
 test-results/
 e2e-report/
+e2e-report-v3/
+test-results-v3/
 
 # Runtime artifacts
 .coverage
@@ -38,6 +40,8 @@ data/*.corrupt*
 # não deve ficar exposto publicamente em /static/*.bak.
 static/*.bak*
 static/*.bak2
+static/*.backup
+templates/*.backup
 data/*-wal
 data/*-shm
 .aider*

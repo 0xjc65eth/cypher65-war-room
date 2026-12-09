@@ -335,6 +335,32 @@ def test_scan_guard_without_is_cloud_flag_fails():
         fixture.close()
 
 
+def test_scan_guard_refused_by_login_passes():
+    """Multi-user cloud: 401/403 refuses before the handler, no LAN touched."""
+    fixture = _with_fixture(
+        {
+            ("POST", "/api/network/scan"): (401, {"code": "PRINCIPAL_REQUIRED"}),
+            ("POST", "/api/axe-fleet/scan"): (403, {"error": "permission denied", "role": "anonymous"}),
+        }
+    )
+    try:
+        by_name = {name: ok for name, ok, _ in fixture.run()}
+        assert by_name["guard /api/network/scan"] is True
+        assert by_name["guard /api/axe-fleet/scan"] is True
+    finally:
+        fixture.close()
+
+
+def test_anonymous_tenant_snapshot_skips_schema():
+    """An anonymous visitor sees its empty tenant: not a schema regression."""
+    fixture = _with_fixture({("GET", "/api/snapshot"): (200, {"tenant_scope": "anonymous", "ts": 1})})
+    try:
+        by_name = {name: ok for name, ok, _ in fixture.run()}
+        assert by_name["snapshot schema"] is None
+    finally:
+        fixture.close()
+
+
 def test_anonymous_agent_token_minted_on_cloud_fails():
     """A regressão exata do #578.
 

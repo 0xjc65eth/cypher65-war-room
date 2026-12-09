@@ -1,0 +1,63 @@
+{
+  "_comment": "Test data only (Playwright v3). ts, worker.lastSubmission, all_workers[].lastSubmission and axe_fleet[].ts are overwritten at request time by tests/e2e-v3/support/net.js. axe_fleet uses the flat shape the backend produces (app.py _cache_axe_telemetry). worker/all_workers use the backend keys (services/polling.py: name, id, hashrate, bestDifficulty, lastSubmission).",
+  "ts": 0,
+  "worker": {
+    "name": "e2e-test-worker",
+    "hashrate": 1250000000000,
+    "bestDifficulty": "4.5G",
+    "lastSubmission": 0,
+    "stale": false
+  },
+  "pool": {
+    "name": "e2e-test-pool",
+    "stale": false
+  },
+  "all_workers": [
+    {
+      "id": "e2e-1",
+      "name": "e2e-test-worker",
+      "hashrate": 1250000000000,
+      "bestDifficulty": "4.5G",
+      "lastSubmission": 0,
+      "is_primary": true
+    },
+    {
+      "id": "e2e-2",
+      "name": "e2e-test-worker-2",
+      "hashrate": 980000000000,
+      "bestDifficulty": "1.1G",
+      "lastSubmission": 0,
+      "is_primary": false
+    }
+  ],
+  "axe_fleet": [
+    {
+      "device_id": "e2e-device-1",
+      "name": "E2E Miner 1",
+      "status": "ONLINE",
+      "temperature": 58.4,
+      "hashrate_hs": 500000000000,
+      "hashrate": 500000000000,
+      "ts": 0
+    },
+    {
+      "device_id": "e2e-device-2",
+      "name": "E2E Miner 2",
+      "status": "ONLINE",
+      "temperature": 61.2,
+      "hashrate_hs": 520000000000,
+      "hashrate": 520000000000,
+      "ts": 0
+    }
+  ],
+  "network": {
+    "height": 900000,
+    "difficulty": 120000000000000,
+    "hashrate": 800000000000000000000,
+    "stale": false
+  },
+  "btc_price": {
+    "usd": 95000,
+    "stale": false
+  }
+}
