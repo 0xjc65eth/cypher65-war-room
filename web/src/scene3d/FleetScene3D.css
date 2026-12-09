@@ -48,7 +48,9 @@
 .s3d__foot-text--warn { color: var(--amber); }
 /* Enlace perdido / quadro velho: aviso opaco sobre a cena, sempre em texto. */
 .s3d__signal {
-  position: absolute; left: 10px; top: 10px; z-index: 4; margin: 0; padding: 3px 8px; max-width: calc(100% - 120px);
+  /* Fora do canvas (como o selo de demonstração): a idade muda a cada segundo e não pode
+     parecer movimento da cena congelada. */
+  margin: 0 0 6px; padding: 3px 8px;
   font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; color: var(--amber);
   background: var(--scene-overlay-bg, #0f1113); border: 1px solid var(--amber); border-radius: var(--radius);
 }
