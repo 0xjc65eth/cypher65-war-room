@@ -3102,7 +3102,7 @@ dom.walletSave?.addEventListener('click', async () => {
   // external market-offers fetch (E2E terminal tests wait only 1s).
   async function _soloTermCachedSnapshot() {
     if (_lastSnapshot) return _lastSnapshot;
-    const r = await fetch('/api/snapshot');
+    const r = await (typeof authFetch === 'function' ? authFetch('/api/snapshot') : fetch('/api/snapshot'));
     const snap = await r.json();
     _lastSnapshot = snap;
     return snap;
@@ -6920,7 +6920,7 @@ function renderPool(pool, luck) {
   function refreshUntilWalletReady(address, attempt) {
     _walletRefreshTarget = address;
     attempt = attempt || 0;
-    fetch('/api/snapshot')
+    (typeof authFetch === 'function' ? authFetch('/api/snapshot') : fetch('/api/snapshot'))
       .then(function(r) { return r.json(); })
       .then(function(snap) {
         // A newer wallet was connected — this chain is obsolete, stop now.

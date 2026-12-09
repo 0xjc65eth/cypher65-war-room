@@ -480,7 +480,7 @@
   // external market-offers fetch (E2E terminal tests wait only 1s).
   async function _soloTermCachedSnapshot() {
     if (_lastSnapshot) return _lastSnapshot;
-    const r = await fetch('/api/snapshot');
+    const r = await (typeof authFetch === 'function' ? authFetch('/api/snapshot') : fetch('/api/snapshot'));
     const snap = await r.json();
     _lastSnapshot = snap;
     return snap;
