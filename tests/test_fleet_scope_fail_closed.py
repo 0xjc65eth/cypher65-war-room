@@ -19,14 +19,30 @@ from services.snapshot_enrichment import enrich_snapshot
 OPERATOR_FLEET = [{"device_id": "op-1", "hashrate_hs": 5e12, "status": "ONLINE"}]
 
 
-def test_snapshot_without_registry_returns_empty_fleet(monkeypatch):
+@pytest.fixture
+def enforced(monkeypatch):
+    """Multi-user mode: keys, accounts or a cloud deploy exist."""
+    monkeypatch.setattr("services.tenant.auth_enforced", lambda: True)
+
+
+def test_open_self_host_without_registry_keeps_operator_fleet(monkeypatch):
+    # Open mode: no keys, no accounts, not cloud. The only user is the
+    # operator, so the unscoped fleet is theirs.
+    monkeypatch.setattr("services.tenant.auth_enforced", lambda: False)
+    monkeypatch.setattr(state, "axe_telemetry_cache", {})
+    with patch("axe_fleet.routes._registry", None):
+        out = enrich_snapshot({"axe_fleet": list(OPERATOR_FLEET)}, axe_registry=None)
+    assert [d["device_id"] for d in out["axe_fleet"]] == ["op-1"]
+
+
+def test_snapshot_without_registry_returns_empty_fleet(monkeypatch, enforced):
     monkeypatch.setattr(state, "axe_telemetry_cache", {})
     with patch("axe_fleet.routes._registry", None):
         out = enrich_snapshot({"axe_fleet": list(OPERATOR_FLEET)}, axe_registry=None)
     assert out["axe_fleet"] == []
 
 
-def test_snapshot_without_registry_ignores_live_cache(monkeypatch):
+def test_snapshot_without_registry_ignores_live_cache(monkeypatch, enforced):
     monkeypatch.setattr(
         state,
         "axe_telemetry_cache",
