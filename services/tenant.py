@@ -136,6 +136,37 @@ def can_add_worker(tenant_id: str = "") -> bool:
     return used < plan["max_workers"]
 
 
+PLAN_BLOCK_WINDOW_S = 86400
+
+
+def count_plan_blocked_devices(
+    tenant_id: str = "", window_s: int = PLAN_BLOCK_WINDOW_S
+) -> Optional[int]:
+    """Distinct devices the agent tried to register but the plan refused,
+    within the last ``window_s`` seconds (from the audit log).
+
+    Lets the UI say how many machines are left out instead of silently
+    showing only the first N. None on DB error (unknown, not zero).
+    """
+    tid = tenant_id or "default"
+    since = int(time.time()) - int(window_s)
+    try:
+        conn = _db_conn()
+        c = conn.cursor()
+        c.execute(
+            "SELECT COUNT(DISTINCT target) AS n FROM audit_logs "
+            "WHERE tenant_id=? AND ts>=? AND action IN ('agent.register_blocked', 'fleet.device_add_blocked') "
+            "AND details LIKE '%plan_worker_limit%' AND target != ''",
+            (tid, since),
+        )
+        row = c.fetchone()
+        conn.close()
+        return int(row["n"] or 0) if row is not None else 0
+    except Exception as e:
+        log.warning("[tenant] count_plan_blocked_devices(%s) failed: %s", tid, e)
+        return None
+
+
 # ── Structured audit log ─────────────────────────────────────────────────
 
 
@@ -269,7 +300,11 @@ def get_tenant_id() -> str:
             return session.get("tenant_id", "default")
     except RuntimeError:
         pass
-    # 5) Default tenant (single-user mode)
+    # 5) No credential. A remote caller is not the operator once the server
+    #    has accounts or keys: it gets an empty tenant, never "default".
+    if _remote_anonymous_locked():
+        return ANONYMOUS_TENANT
+    # 6) Default tenant (single-user mode, or the operator on loopback)
     return "default"
 
 
@@ -294,6 +329,66 @@ def require_tenant(f):
 # Roles: admin (full) > member (view + execute) > viewer (read-only).
 # Priority values for comparison — higher wins.
 ROLE_PRIORITY = {"viewer": 1, "member": 2, "admin": 3}
+
+
+# Tenant of a remote caller with no credential on a server that has accounts
+# or keys. It owns no rows, so tenant-scoped reads come back empty.
+ANONYMOUS_TENANT = "anonymous"
+_LOOPBACK = ("127.0.0.1", "::1", "localhost")
+
+
+def registered_users_exist() -> bool:
+    """True once anyone has registered an account (users table not empty)."""
+    try:
+        conn = _db_conn()
+        try:
+            return conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
+def auth_enforced() -> bool:
+    """Roles are checked: keys are configured, accounts exist, or cloud deploy.
+
+    Open mode (operator implicitly admin) only lasts on a self-host while
+    nobody has an account. A cloud deploy is multi-user from its first
+    request, so it never runs in open mode.
+    """
+    from config import is_cloud_deploy
+
+    return auth_configured() or is_cloud_deploy() or registered_users_exist()
+
+
+def is_local_operator() -> bool:
+    """The request comes from a shell on this machine, not through a proxy.
+
+    Loopback alone is not enough: behind Render (or any reverse proxy on the
+    same host) every visitor arrives as 127.0.0.1. A forwarding header or a
+    cloud deploy means the caller is remote, the same rule as the admin gate
+    in routes/admin_routes.py.
+    """
+    try:
+        remote = request.remote_addr or ""
+        proxied = bool(
+            (request.headers.get("X-Forwarded-For") or "").strip()
+            or (request.headers.get("Forwarded") or "").strip()
+        )
+    except RuntimeError:
+        return False
+    from config import is_cloud_deploy
+
+    return remote in _LOOPBACK and not proxied and not is_cloud_deploy()
+
+
+def _remote_anonymous_locked() -> bool:
+    """A caller other than the local operator on a server that enforces roles."""
+    try:
+        request.remote_addr
+    except RuntimeError:
+        return False
+    return not is_local_operator() and auth_enforced()
 
 
 def auth_configured() -> bool:
@@ -355,14 +450,10 @@ def get_current_role() -> str:
     # Localhost is the deployment operator by definition (dev + VPS shell) —
     # keep the documented "localhost always allowed" behavior even when auth
     # is configured, so a tokenless local curl never 403s on write endpoints.
-    try:
-        remote = request.remote_addr or ""
-        if remote in ("127.0.0.1", "::1", "localhost"):
-            return "admin"
-    except RuntimeError:
-        pass
-    if not auth_configured():
-        return "admin"  # open self-host mode
+    if is_local_operator():
+        return "admin"
+    if not auth_enforced():
+        return "admin"  # open self-host mode, nobody registered yet
     # Anonymous remote caller with auth configured → NO role (priority 0,
     # since "anonymous" is not in ROLE_PRIORITY). This is the enforcement
     # point for "login required even on reads": @role_required("viewer")
@@ -387,7 +478,7 @@ def role_required(min_role: str = "member"):
     def decorator(f):
         @wraps(f)
         def wrapper(*args, **kwargs):
-            if not auth_configured():
+            if not auth_enforced():
                 return f(*args, **kwargs)
             role = get_current_role()
             if ROLE_PRIORITY.get(role, 0) < ROLE_PRIORITY.get(min_role, 0):
@@ -542,7 +633,9 @@ def authenticate_user(
 
         conn = _db_conn()
         c = conn.cursor()
-        if tenant_id and tenant_id != "default":
+        # A caller without login resolves to the empty anonymous tenant: the
+        # username decides the account, exactly as in open mode.
+        if tenant_id and tenant_id not in ("default", ANONYMOUS_TENANT):
             c.execute(
                 "SELECT id, tenant_id, username, password_hash, role FROM users "
                 "WHERE tenant_id=? AND username=? LIMIT 1",

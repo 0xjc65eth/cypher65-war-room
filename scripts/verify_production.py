@@ -276,6 +276,14 @@ def check_snapshot_schema(
     data = resp.json()
     if not isinstance(data, dict):
         return "snapshot schema", False, "corpo não é um objeto JSON"
+    if data.get("tenant_scope"):
+        # Multi-user cloud: an anonymous caller gets its own empty tenant, so
+        # the operator's keys are not in this payload by design.
+        return (
+            "snapshot schema",
+            None,
+            f"skip — payload da conta {data['tenant_scope']!r}, não do operador",
+        )
 
     served = set(data)
     missing_now = sorted(hard - served)
@@ -343,8 +351,11 @@ def check_cloud_command_guard(
     resp = get("POST", f"{base}{path}", timeout, None)
     if resp.error:
         return name, False, resp.error
+    if resp.status in (401, 403):
+        # Refused before the handler runs: no login, no scan, no LAN touched.
+        return name, True, f"{resp.status} · exige login (recusado antes de varrer)"
     if resp.status != 400:
-        return name, False, f"HTTP {resp.status} (esperado 400 is_cloud)"
+        return name, False, f"HTTP {resp.status} (esperado 400 is_cloud ou 401/403)"
     data = resp.json() or {}
     if not data.get("is_cloud"):
         return name, False, f"400 sem is_cloud: {str(data)[:120]}"

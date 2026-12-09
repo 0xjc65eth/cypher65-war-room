@@ -1,0 +1,60 @@
+/* Figuras Anatomy no tema do console: tons do kit trocados pelos do bunker
+   (preto azulado, traço ciano, um acento laranja). Só tokens de theme/tokens.css. */
+.fig.iso {
+  --anatomy-card: var(--surface-0);
+  --anatomy-paper: var(--surface-0);
+  --anatomy-face: #0f1622;
+  --anatomy-top: #121b28;
+  --anatomy-shade-0: #070b11;
+  --anatomy-shade-1: #0a0f17;
+  --anatomy-shade-2: #0d131d;
+  --anatomy-shade-3: #101824;
+  --anatomy-lit-top: #3a2408;
+  --anatomy-lit-shade: #241606;
+  --anatomy-hi: #bfeaff;
+  --anatomy-mid: #3f7a93;
+  --anatomy-lo: #24485a;
+  --anatomy-faint: #162c38;
+  --anatomy-lit: var(--brand);
+  --anatomy-halo: #000;
+  --anatomy-dot: #9fdcff;
+  --anatomy-text: var(--text-2);
+  --anatomy-strong: var(--text);
+  --anatomy-muted: var(--text-muted);
+  --anatomy-mono: var(--font-mono);
+  margin: 0;
+}
+.fig__plate {
+  position: relative;
+  padding: 44px 16px 40px;
+  border: 1px solid var(--border);
+}
+.fig__plate::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse at 50% 55%, #000 30%, transparent 80%);
+}
+.fig__corners { position: absolute; inset: 14px 16px; pointer-events: none; font: 0.6875rem/1.2 var(--font-mono); color: var(--text-muted); }
+.fig__corners span { position: absolute; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fig__corners [data-corner='fig'] { top: 0; left: 0; color: var(--hud); letter-spacing: 0.12em; }
+.fig__corners [data-corner='title'] { top: 0; right: 0; text-transform: uppercase; letter-spacing: 0.12em; }
+.fig__corners [data-corner='hint'] { bottom: 0; left: 0; text-transform: uppercase; letter-spacing: 0.12em; }
+.fig__corners [data-corner='readout'] { bottom: 0; right: 0; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+.fig[data-rig='live'][data-pool='live'] [data-corner='hint'] { color: var(--brand); }
+.fig__stage { position: relative; max-width: 920px; margin: 0 auto; }
+.fig__stage .iso-svg { width: 100%; height: auto; }
+.fig__stage [data-part='lamp'] .iso-solid[data-lit] { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand) 70%, transparent)); }
+.fig__legend { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 2px 0; font: 0.75rem var(--font-mono); color: var(--text-muted); }
+.fig__key::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: 1px; border: 1px solid var(--text-muted); }
+.fig__key[data-on]::before { background: var(--brand); border-color: var(--brand); box-shadow: 0 0 6px var(--brand); }
+.fig__key[data-on] { color: var(--text-2); }
+@media (max-width: 560px) {
+  .fig__plate { padding: 40px 6px 64px; }
+  .fig__corners [data-corner='readout'] { bottom: 18px; max-width: 100%; left: 0; text-align: left; white-space: normal; }
+  .fig__corners [data-corner='hint'] { bottom: 0; }
+}

@@ -5842,6 +5842,41 @@ for (const temperature of [-41, 151, Infinity, NaN, null, undefined, true, false
   lifecycle._releaseDashboardChart(id);
 }
 
+//  SUITE: fleetPlanNotice() — plan limit is shown, never hidden (real fragment)
+console.log('⛏ SUITE: fleetPlanNotice() — plan-limit notice');
+{
+  const fleetPlanNotice = loadFragment('48-fleet-cc.js', 'fleetPlanNotice');
+  assertEqual('no status → no notice', fleetPlanNotice(null), null);
+  assertEqual('under limit, nothing blocked → no notice',
+    fleetPlanNotice({ plan: 'free', max_workers: 5, used_workers: 3, plan_blocked_devices: 0 }), null);
+  const blocked = fleetPlanNotice({ plan: 'free', max_workers: 5, used_workers: 5, plan_blocked_devices: 35, tenant_id: 'u1' });
+  assertTruthy('blocked count is stated', blocked.includes('35 máquinas foram recusadas'));
+  assertTruthy('usage is stated', blocked.includes('Plano grátis: 5 de 5'));
+  assertTruthy('account path names the administrator', blocked.includes('administrador do servidor'));
+  const atLimit = fleetPlanNotice({ plan: 'free', max_workers: 5, used_workers: 5, plan_blocked_devices: 0, tenant_id: 'u1' });
+  assertTruthy('at limit warns new machines will be refused', atLimit.includes('Limite atingido'));
+  const selfHost = fleetPlanNotice({ plan: 'free', max_workers: 50, used_workers: 50, plan_blocked_devices: 1, tenant_id: 'default' });
+  assertTruthy('self-host names the env var', selfHost.includes('SELF_HOST_MAX_WORKERS'));
+  assertTruthy('singular for one machine', selfHost.includes('1 máquina foi recusada'));
+  assertEqual('unknown blocked count under limit → no notice',
+    fleetPlanNotice({ plan: 'free', max_workers: 5, used_workers: 2, plan_blocked_devices: null }), null);
+}
+
+//  SUITE: axeIssueChips() — fleet card issue chips (real fragment)
+console.log('⛏ SUITE: axeIssueChips() — fleet card issues');
+{
+  const { axeIssueChips } = loadFragment('49-axe-fleet.js', '{ axeIssueChips }', {
+    escapeHtml: _coreEscape.escapeHtml,
+    document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; } },
+    window: { addEventListener() {} }, setInterval() {}, setTimeout() {}, console,
+  });
+  assertEqual('no issues → empty', axeIssueChips([]), '');
+  assertEqual('missing → empty', axeIssueChips(undefined), '');
+  assertTruthy('heat chip', axeIssueChips(['high_temperature']).includes('temperatura alta'));
+  assertTruthy('low hashrate chip', axeIssueChips(['low_hashrate']).includes('hashrate abaixo do esperado'));
+  assertEqual('offline is not a chip (status already says it)', axeIssueChips(['device_offline']), '');
+}
+
 //  RESULTS
 // ═══════════════════════════════════════════════════════════════════════════
 

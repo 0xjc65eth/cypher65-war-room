@@ -1,0 +1,30 @@
+:root {
+  /* Console cypherpunk: preto azulado de bunker, traço ciano de HUD, laranja
+     Bitcoin como único acento de ação. Verde/âmbar/vermelho só para estado. */
+  --bg: #05070b;
+  --surface-0: #080b11;
+  --surface: #0c1018;
+  --surface-2: #111824;
+  --surface-3: #18212f;
+  --border: rgb(110 200 255 / 0.11);
+  --border-strong: rgb(110 200 255 / 0.22);
+  --text: #e4f1ff;
+  --text-2: #a9bdd3;
+  /* AA sobre --bg e --surface-0 (≈ 6:1). */
+  --text-muted: #8597ad;
+  --brand: #f7931a;
+  --brand-2: #ffb357;
+  --hud: #43dcff;
+  --hud-dim: rgb(67 220 255 / 0.35);
+  --grid-line: rgb(110 200 255 / 0.045);
+  --glow-brand: 0 0 12px rgb(247 147 26 / 0.45);
+  --glow-hud: 0 0 10px rgb(67 220 255 / 0.35);
+  --green: #22c55e;
+  --amber: #f5a524;
+  --red: #f43f5e;
+  --blue: #4ea1ff;
+  --violet: #9b8cff;
+  --radius: 2px;
+  --font-sans: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+}
