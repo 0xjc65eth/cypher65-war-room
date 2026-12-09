@@ -1,0 +1,11 @@
+/* Automações: mesma linguagem do Painel (linhas finas, números mono com unidade). */
+.automacoes__explain { padding: 10px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.automacoes__explain p { margin: 0 0 8px; font-size: 0.875rem; color: var(--text); max-width: 72ch; }
+.automacoes__explain p:last-child { margin-bottom: 0; }
+.automacoes__source { margin: 0 0 8px; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.automacoes__source[data-state='live'] { color: var(--text-2); }
+.automacoes__source[data-state='stale'] { color: var(--amber); }
+.automacoes__armed { margin: 0 0 8px; padding: 10px 0; font-family: var(--font-mono); font-size: 0.8125rem; font-weight: 700; color: var(--text);
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.automacoes__armed[data-armed='true'] { color: var(--amber); }
+.automacoes__armed[data-armed='false'] { color: var(--text-2); }
