@@ -82,6 +82,10 @@ const test = withCspGuard(base).extend({
       if (url.pathname === '/api/alerts') {
         return route.fulfill({ status: 200, contentType: 'application/json', body: '{"alerts":[]}' });
       }
+      // A casca lê a saúde da frota para o selo da navegação: frota vazia honesta.
+      if (url.pathname === '/api/axe-fleet/health') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"device_health":[],"fleet_stats":{}}' });
+      }
       if (url.pathname === '/api/alerts/history') {
         return route.fulfill({ status: 200, contentType: 'application/json', body: '{"history":[]}' });
       }
@@ -200,7 +204,8 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(strip(page).getByText('ao vivo', { exact: true })).toHaveCount(0);
     // equipamentos que pararam de enviar há 15 min não entram na temperatura máxima
     await expect(strip(page).getByText('61,2', { exact: true })).toHaveCount(0);
-    await expect(strip(page).getByText('sem valor', { exact: true })).toHaveCount(1);
+    // temperatura máxima + hashrate das máquinas (frota vazia no stub): ambos "sem valor", nunca 0
+    await expect(strip(page).getByText('sem valor', { exact: true })).toHaveCount(2);
   });
 
   test('/api/snapshot com 500: sem conexão, nenhum número inventado', async ({ page, net }) => {
@@ -210,7 +215,8 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(banner(page).getByText('sem conexão', { exact: true })).toBeVisible();
     await expect(banner(page).getByText('nenhuma resposta recebida')).toBeVisible();
     await expect(strip(page).getByText('Sem conexão', { exact: true })).toBeVisible();
-    await expect(strip(page).getByText('—')).toHaveCount(4);
+    // as 4 leituras do snapshot + hashrate das máquinas (frota vazia): todas "—"
+    await expect(strip(page).getByText('—')).toHaveCount(5);
     await expect(strip(page).getByText('ao vivo', { exact: true })).toHaveCount(0);
     expect(net.snapshotHits).toBeGreaterThan(0);
   });

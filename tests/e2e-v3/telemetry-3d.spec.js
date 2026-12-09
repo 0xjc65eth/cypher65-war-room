@@ -538,7 +538,7 @@ test.describe('telemetria 3D: perda de sinal e sessão', { tag: '@webgl' }, () =
     // os números da última leitura continuam, marcados como tal (sem zerar, sem inventar)
     await clickDeviceOnCanvas(page, HOT.id);
     await expect(overlay(page, HOT)).toContainText(/última leitura/);
-    await expect(overlay(page, HOT)).toContainText(HOT.telemetry.temperature.toFixed(1));
+    await expect(overlay(page, HOT)).toContainText(HOT.telemetry.temperature.toFixed(1).replace('.', ','));
 
     net.healthStatus = 200; // sinal volta: descongela
     await expect(page.getByText('SINAL ADQUIRIDO')).toBeVisible({ timeout: 40000 });

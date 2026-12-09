@@ -77,6 +77,8 @@ const test = withCspGuard(base).extend({
         }
         const p = url.pathname;
         if (p === '/api/snapshot') return json(route, snapshotBody());
+        // A casca lê a saúde da frota para o selo da navegação: frota vazia honesta.
+        if (p === '/api/axe-fleet/health') return json(route, '{"device_health":[],"fleet_stats":{}}');
         if (p === '/api/alerts' || p === '/api/alerts/history') {
           hit(p);
           expect(url.searchParams.get('limit')).toBe('200');
