@@ -9,16 +9,23 @@
  * and /api/alerts come from fixtures; any other /api/* or external URL fails.
  * withCspGuard fails any test that triggers a CSP violation.
  *
- * Selector contract proposed to `anatomy` (3D view author):
+ * Selector contract agreed with `anatomy` (3D view author):
  *   toggle      role=group "Visualização", buttons "2D" / "3D" with aria-pressed
- *               (testids mc-view-2d / mc-view-3d)
+ *               (testids mc-view-2d / mc-view-3d); 2D default; persisted in
+ *               localStorage "v3.mc.view"
  *   container   [data-testid=fleet-3d], data-ready="true" after the first frame,
- *               data-picks='[{"id","x","y"}]' (CSS px relative to the canvas)
- *   list        in 3D, buttons with the same aria-label as the 2D matrix cells
- *               ("<name>: <STATE> (<issues>)"), aria-pressed on the selected one
- *   detail      role=region "Máquina <name>" (testid fleet-3d-detail)
- *   fallback    role=status containing "WebGL indisponível" (testid fleet-3d-fallback)
- *   demo        [data-testid=demo-badge] "DEMONSTRAÇÃO" when ?demo=1
+ *               data-picks='[{"id","x","y"}]' (CSS px relative to the canvas),
+ *               role=img with aria-label "Vista 3D: N máquinas, X nominal, Y em
+ *               atenção, Z offline, W sem dados"; canvas preserveDrawingBuffer
+ *   list        region "Máquinas (3D)": buttons with the same aria-label as the 2D
+ *               matrix cells ("<name>: <STATE> (<issues>)"), aria-pressed
+ *   overlay     role=region "Resumo 3D <name>" (testid fleet-3d-detail); the 2D
+ *               DeviceDetail region "Máquina <name>" stays visible alongside
+ *   fallback    role=status testid fleet-3d-fallback, "WebGL indisponível"
+ *               (chunk/context failure: "Vista 3D falhou")
+ *   demo        ?demo=1 → [data-testid=demo-badge] "DEMONSTRAÇÃO — dados fictícios";
+ *               demo REPLACES the fleet (names start "demo-"); exit button
+ *               "sair da demonstração"
  *
  * The 2D tests (first describe) pass on the current base. The 3D group is EXPECTED TO FAIL
  * until the 3D branch lands; it is intentionally NOT skipped, so the gate stays honest.
@@ -147,6 +154,8 @@ const viewBtn = (page, name) => viewGroup(page).getByRole('button', { name, exac
 const fleet3d = (page) => page.getByTestId('fleet-3d');
 const matrix = (page) => page.getByRole('region', { name: 'Matriz da frota' });
 const detail = (page, d) => page.getByRole('region', { name: `Máquina ${d.name}` });
+const overlay = (page, d) => page.getByRole('region', { name: `Resumo 3D ${d.name}` });
+const list3d = (page) => page.getByRole('region', { name: 'Máquinas (3D)' });
 const cellLabel = (d, state, issues = '') => `${d.name}: ${state}${issues ? ` (${issues})` : ''}`;
 
 async function openTelemetry(page, query = '') {
@@ -195,10 +204,10 @@ async function clickDeviceOnCanvas(page, deviceId) {
   await canvas.click({ position: { x: target.x, y: target.y } });
 }
 
-async function expectDetailValues(page, d) {
-  const region = detail(page, d);
+async function expectOverlayValues(page, d) {
+  const region = overlay(page, d);
   await expect(region).toBeVisible();
-  await expect(region).toContainText(d.model);
+  await expect(region).toHaveAttribute('data-testid', 'fleet-3d-detail');
   // valores reais da fixture (hashrate 1.22e12 → "1.22 TH/s"; °C e W com uma casa)
   const hs = (d.telemetry.hashrate_hs / 1e12).toFixed(2);
   await expect(region).toContainText(new RegExp(`${hs}\\s*TH/s`));
@@ -271,30 +280,38 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
     await openTelemetry(page);
     await switchTo3d(page);
     await clickDeviceOnCanvas(page, HOT.id);
-    await expectDetailValues(page, HOT);
-    await expect(detail(page, HOT)).toContainText('ATENÇÃO');
-    await expect(detail(page, HOT)).toContainText('temperatura alta');
+    await expectOverlayValues(page, HOT);
+    await expect(overlay(page, HOT)).toContainText('ATENÇÃO');
+    await expect(detail(page, HOT)).toContainText('temperatura alta'); // coluna direita compartilhada
 
     await clickDeviceOnCanvas(page, NOMINAL.id);
-    await expectDetailValues(page, NOMINAL);
+    await expectOverlayValues(page, NOMINAL);
   });
 
   test('estados offline/atenção expressos em texto e aria, não só cor', async ({ page }) => {
     await openTelemetry(page);
     await switchTo3d(page);
-    const view = fleet3d(page);
-    await expect(page.getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') }).first()).toBeAttached();
-    await expect(page.getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') }).first()).toBeAttached();
-    // dentro da própria vista 3D (lista acessível/legenda), não só na tabela 2D escondida
-    await expect(view.getByText(/OFFLINE/).first()).toBeAttached();
-    await expect(view.getByText(/ATENÇÃO/).first()).toBeAttached();
+    await expect(fleet3d(page)).toHaveAttribute('role', 'img');
+    await expect(fleet3d(page)).toHaveAttribute(
+      'aria-label',
+      'Vista 3D: 4 máquinas, 1 nominal, 1 em atenção, 1 offline, 1 sem dados',
+    );
+    const list = list3d(page);
+    await expect(list.getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') })).toBeAttached();
+    await expect(list.getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') })).toBeAttached();
+    await expect(list.getByRole('button', { name: /E2E Nova Sem Dados: SEM DADOS/ })).toBeAttached();
+    // overlay de uma máquina offline: estado em palavra e sem número inventado
+    await list.getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') }).focus(); // a lista pode ser só para leitor de tela
+    await page.keyboard.press('Enter');
+    await expect(overlay(page, OFFLINE)).toContainText('OFFLINE');
+    await expect(overlay(page, OFFLINE)).toContainText('sem valor');
   });
 
   test('seleção feita em 3D continua ao voltar para 2D', async ({ page }) => {
     await openTelemetry(page);
     await switchTo3d(page);
     await clickDeviceOnCanvas(page, OFFLINE.id);
-    await expect(detail(page, OFFLINE)).toBeVisible();
+    await expect(overlay(page, OFFLINE)).toBeVisible();
 
     await viewBtn(page, '2D').click();
     await expect(viewBtn(page, '2D')).toHaveAttribute('aria-pressed', 'true');
@@ -309,11 +326,11 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
   test('teclado: lista acessível em 3D seleciona a máquina', async ({ page }) => {
     await openTelemetry(page);
     await switchTo3d(page);
-    const btn = fleet3d(page).getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') });
+    const btn = list3d(page).getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') });
     await btn.focus();
     await page.keyboard.press('Enter');
     await expect(btn).toHaveAttribute('aria-pressed', 'true');
-    await expectDetailValues(page, HOT);
+    await expectOverlayValues(page, HOT);
   });
 
   test.describe('sem WebGL', () => {
@@ -333,14 +350,34 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
     });
   });
 
-  test('?demo=1 mostra o selo DEMONSTRAÇÃO persistente (2D e 3D)', async ({ page }) => {
-    await openTelemetry(page, '?demo=1');
+  test('?demo=1: selo DEMONSTRAÇÃO persistente, frota real nunca misturada, saída explícita', async ({ page }) => {
+    await page.goto(`${ROUTE}?demo=1`);
     const badge = page.getByTestId('demo-badge');
-    await expect(badge).toHaveText(/DEMONSTRAÇÃO/);
+    await expect(badge).toHaveText(/DEMONSTRAÇÃO — dados fictícios/);
+    const realNames = HEALTH.device_health.map((d) => d.name);
+    const assertNoRealDevices = async () => {
+      for (const name of realNames) await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^demo-/ }).first()).toBeAttached();
+    };
+    await assertNoRealDevices();
     await switchTo3d(page);
     await expect(badge).toBeVisible();
+    await assertNoRealDevices();
     await viewBtn(page, '2D').click();
     await expect(badge).toBeVisible();
+
+    await page.getByRole('button', { name: 'sair da demonstração' }).click();
+    await expect(badge).toHaveCount(0);
+    await expect(matrix(page).getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') })).toBeVisible();
+  });
+
+  test('a escolha 3D persiste ao recarregar (localStorage v3.mc.view)', async ({ page }) => {
+    await openTelemetry(page);
+    await switchTo3d(page);
+    await page.reload();
+    await expect(page.getByText('SINAL ADQUIRIDO')).toBeVisible();
+    await expect(viewBtn(page, '3D')).toHaveAttribute('aria-pressed', 'true');
+    await expect(fleet3d(page)).toHaveAttribute('data-ready', 'true', { timeout: 20000 });
   });
 
   test.describe('mobile 390×844', () => {
@@ -360,7 +397,7 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
       const target = picks.find((p) => p.id === HOT.id);
       expect(target, 'data-picks sem a máquina').toBeTruthy();
       await fleet3d(page).locator('canvas').tap({ position: { x: target.x, y: target.y } });
-      await expect(detail(page, HOT)).toBeVisible();
+      await expect(overlay(page, HOT)).toBeVisible();
     });
   });
 });
