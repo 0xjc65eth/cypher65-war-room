@@ -206,11 +206,20 @@ export interface PoolNode {
 }
 
 export interface Link {
-  deviceId: string;
+  /** Máquinas que este enlace representa: uma, ou todas as de um rack quando agregado. */
+  ids: string[];
   from: Vec3;
   to: Vec3;
-  /** Máquina em operação (NOMINAL/ATENÇÃO): linha mais opaca. */
+  /** Alguma máquina em operação (NOMINAL/ATENÇÃO): linha mais opaca. */
   active: boolean;
+}
+
+/** Acima disto um enlace por máquina vira emaranhado: agrega por rack → destino. */
+export const LINKS_PER_DEVICE_MAX = 40;
+
+/** Altura do tampo de um rack com `shelves` prateleiras. */
+export function rackTopY(shelves: number): number {
+  return SHELF_Y0 + (shelves - 1) * SHELF_PITCH + 0.55;
 }
 
 export interface FleetLayout {
@@ -309,7 +318,7 @@ export function layoutFleet(
   }
   const hosts = [...poolMap.keys()].sort();
   const poolZ = -halfD - 3;
-  const poolY = topY + 1.2;
+  const poolY = topY + 0.3;
   const spread = Math.max(halfW * 2, (hosts.length - 1) * 3);
   const pools: PoolNode[] = hosts.map((host, i) => ({
     key: host,
@@ -319,29 +328,65 @@ export function layoutFleet(
   }));
   const poolAt = new Map(pools.map((p) => [p.key, p.position]));
   const live = (u: PlacedUnit) => u.visual.state === 'ok' || u.visual.state === 'warn';
-  const back = (u: PlacedUnit): Vec3 => [u.position[0], u.position[1] + 0.18, u.position[2] - UNIT_SIZE[2] / 2];
-  const poolLinks: Link[] = units
-    .filter((u) => u.pool)
-    .map((u) => ({ deviceId: u.id, from: back(u), to: poolAt.get(u.pool!)!, active: live(u) }));
+  const aggregate = n > LINKS_PER_DEVICE_MAX;
+  const makeLinks = (
+    members: PlacedUnit[],
+    keyOf: (u: PlacedUnit) => string | null,
+    to: (key: string) => Vec3,
+    from: (u: PlacedUnit) => Vec3,
+    fromRack: (r: RackFrame) => Vec3,
+  ): Link[] => {
+    if (!aggregate) {
+      return members.flatMap((u) => {
+        const k = keyOf(u);
+        return k ? [{ ids: [u.id], from: from(u), to: to(k), active: live(u) }] : [];
+      });
+    }
+    const groups = new Map<string, { rack: number; key: string; us: PlacedUnit[] }>();
+    for (const u of members) {
+      const k = keyOf(u);
+      if (!k) continue;
+      const g = `${u.rack}\u0000${k}`;
+      if (!groups.has(g)) groups.set(g, { rack: u.rack, key: k, us: [] });
+      groups.get(g)!.us.push(u);
+    }
+    return [...groups.values()].map(({ rack, key, us }) => ({
+      ids: us.map((u) => u.id),
+      from: fromRack(racks[rack]),
+      to: to(key),
+      active: us.some(live),
+    }));
+  };
+  const poolLinks = makeLinks(
+    units,
+    (u) => u.pool,
+    (k) => poolAt.get(k)!,
+    (u) => [u.position[0], u.position[1] + 0.18, u.position[2] - UNIT_SIZE[2] / 2],
+    (r) => [r.position[0] + 0.4, rackTopY(r.shelves), r.position[2] - RACK_DEPTH / 2],
+  );
 
   // Agente local: uma presença por conta. O nó aparece se alguma máquina é agent_managed;
   // as ligações só existem com o agente vivo (agent.alive === true).
   const managed = units.filter((u) => u.device.agent_managed === true);
   const agent = managed.length
-    ? { position: [-halfW - 2.5, 0, halfD + 2] as Vec3, alive: opts.agent?.alive === true }
+    ? { position: [-halfW - 2.5, 0, -halfD - 1.5] as Vec3, alive: opts.agent?.alive === true }
     : null;
   const agentLinks: Link[] = agent?.alive
-    ? managed.map((u) => ({
-        deviceId: u.id,
-        from: [u.position[0], u.position[1] + 0.05, u.position[2] + UNIT_SIZE[2] / 2],
-        to: [agent.position[0], 0.9, agent.position[2]],
-        active: live(u),
-      }))
+    ? makeLinks(
+        managed,
+        () => 'agent',
+        () => [agent.position[0], 0.14, agent.position[2]],
+        (u) => [u.position[0] - 0.3, u.position[1] + 0.12, u.position[2] - UNIT_SIZE[2] / 2],
+        (r) => [r.position[0] - RACK_WIDTH / 2, 0.1, r.position[2] - RACK_DEPTH / 2],
+      )
     : [];
 
   const min: Vec3 = [-halfW, 0, pools.length ? poolZ - 1 : -halfD];
-  const max: Vec3 = [halfW, pools.length ? poolY + 0.8 : topY, agent ? halfD + 3 : halfD];
-  if (agent) min[0] = Math.min(min[0], agent.position[0] - 1);
+  const max: Vec3 = [halfW, pools.length ? poolY + 0.8 : topY, halfD];
+  if (agent) {
+    min[0] = Math.min(min[0], agent.position[0] - 1);
+    min[2] = Math.min(min[2], agent.position[2] - 1);
+  }
   const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
 

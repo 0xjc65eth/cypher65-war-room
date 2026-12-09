@@ -16,6 +16,7 @@ import {
   RACK_DEPTH,
   RACK_WIDTH,
   layoutFleet,
+  rackTopY,
   sceneSummary,
   stateVisual,
   type AgentPresence,
@@ -77,7 +78,7 @@ function fitDistance(radius: number): number {
 
 function homePose(layout: FleetLayout) {
   const target = new THREE.Vector3(layout.bounds.center[0], Math.min(1, layout.bounds.center[1]), layout.bounds.center[2]);
-  const dist = fitDistance(layout.bounds.radius) * 0.92;
+  const dist = fitDistance(layout.bounds.radius) * 0.68;
   const offset = new THREE.Vector3().setFromSphericalCoords(dist, HOME_POLAR, HOME_AZIMUTH);
   return { target, position: target.clone().add(offset) };
 }
@@ -186,12 +187,8 @@ export default function FleetScene3D({
         <div className="s3d__tip" ref={tipRef} hidden aria-hidden="true" />
       </div>
 
-      {demo ? (
-        <p className="s3d__demo" data-testid="demo-badge">
-          DEMONSTRAÇÃO — dados fictícios
-        </p>
-      ) : null}
-
+      {/* Em demonstração o selo persistente fica no painel que monta a cena (um só selo,
+          visível também durante o carregamento e no fallback); aqui o texto vai no aria-label. */}
       <div className="s3d__tools">
         <button type="button" className="s3d__btn" onClick={() => setRecenter((n) => n + 1)}>
           Recentrar
@@ -462,7 +459,7 @@ function Racks({ layout, geo, pal, lowPower }: { layout: FleetLayout; geo: PartG
   );
   useEffect(() => () => (metal.dispose(), contactMat.map?.dispose(), contactMat.dispose()), [metal, contactMat]);
 
-  const height = (shelvesN: number) => SHELF_Y0 + (shelvesN - 1) * SHELF_PITCH + 0.55;
+  const height = rackTopY;
   useInstances(
     posts,
     racks.length * 4,
@@ -704,6 +701,7 @@ function Hits({
   return (
     <instancedMesh
       key={`hit${n}`}
+      name="s3d-hits"
       ref={ref}
       args={[geo.hit, mat, n]}
       onPointerMove={onMove}
@@ -767,13 +765,22 @@ function Pools({ layout, geo, pal }: { layout: FleetLayout; geo: PartGeometries;
   return (
     <>
       {layout.pools.map((p) => (
-        <group key={p.key} position={[p.position[0], p.position[1] - 1.45, p.position[2]]}>
-          <mesh geometry={geo.poolBody} castShadow>
-            <meshStandardMaterial color={pal.chassis} roughness={0.5} metalness={0.78} />
+        // Poste apoiado no piso; a cabeça fica na altura onde os enlaces chegam.
+        <group key={p.key} position={[p.position[0], 0, p.position[2]]}>
+          <mesh geometry={geo.poolBase} castShadow receiveShadow>
+            <meshStandardMaterial color={pal.metal} roughness={0.6} metalness={0.7} />
           </mesh>
-          <mesh geometry={geo.poolBand}>
-            <meshBasicMaterial color={pal.link} toneMapped={false} />
+          <mesh geometry={geo.poolMast} scale={[1, Math.max(0.1, p.position[1] - 0.22), 1]} castShadow>
+            <meshStandardMaterial color={pal.metal} roughness={0.6} metalness={0.7} />
           </mesh>
+          <group position={[0, p.position[1], 0]}>
+            <mesh geometry={geo.poolHead} castShadow>
+              <meshStandardMaterial color={pal.chassis} roughness={0.5} metalness={0.78} />
+            </mesh>
+            <mesh geometry={geo.poolBand}>
+              <meshBasicMaterial color={pal.link} toneMapped={false} />
+            </mesh>
+          </group>
         </group>
       ))}
       {layout.agent ? (
@@ -807,7 +814,7 @@ function CameraRig({
   recenter: number;
   wrap: React.RefObject<HTMLDivElement | null>;
 }) {
-  const { camera, gl, invalidate, size } = useThree();
+  const { camera, gl, invalidate, size, scene } = useThree();
   const controls = useRef<OrbitControls | null>(null);
   const tween = useRef<{ t0: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromP: THREE.Vector3; toP: THREE.Vector3 } | null>(null);
   const fit = fitDistance(layout.bounds.radius);
@@ -821,15 +828,23 @@ function CameraRig({
       const w = gl.domElement.clientWidth;
       const h = gl.domElement.clientHeight;
       const v = new THREE.Vector3();
+      const ray = new THREE.Raycaster();
+      const ndc = new THREE.Vector2();
+      const hits = scene.getObjectByName('s3d-hits');
       const picks: { id: string; x: number; y: number }[] = [];
-      for (const u of layout.units) {
-        v.set(u.position[0], u.position[1] + 0.2, u.position[2]).project(camera);
-        if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue;
+      // Ponto na borda frontal (visível da câmera); só entra se um raio ali acerta esta máquina primeiro.
+      layout.units.forEach((u, i) => {
+        v.set(u.position[0], u.position[1] + 0.12, u.position[2] + 0.42).project(camera);
+        if (v.z > 1 || Math.abs(v.x) > 0.98 || Math.abs(v.y) > 0.98) return;
+        if (hits) {
+          ray.setFromCamera(ndc.set(v.x, v.y), camera);
+          if (ray.intersectObject(hits, false)[0]?.instanceId !== i) return;
+        }
         picks.push({ id: u.id, x: Math.round(((v.x + 1) / 2) * w), y: Math.round(((1 - v.y) / 2) * h) });
-      }
+      });
       el.setAttribute('data-picks', JSON.stringify(picks));
     }, 150);
-  }, [camera, gl, layout, wrap]);
+  }, [camera, gl, layout, wrap, scene]);
   useEffect(() => () => window.clearTimeout(picksTimer.current), []);
 
   useEffect(() => {

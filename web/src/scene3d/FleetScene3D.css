@@ -17,13 +17,6 @@
   white-space: nowrap;
 }
 
-.s3d__demo {
-  position: absolute; left: 10px; top: 10px; z-index: 4; margin: 0; padding: 3px 8px;
-  font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
-  color: var(--scene-demo, #9b8cff); background: var(--scene-overlay-bg, #0f1113);
-  border: 1px dashed var(--scene-demo, #9b8cff); border-radius: var(--radius);
-}
-
 .s3d__tools { position: absolute; right: 10px; top: 10px; z-index: 4; display: flex; gap: 6px; }
 .s3d__btn {
   min-height: 32px; padding: 4px 10px; font: inherit; font-size: 0.8125rem; color: var(--text);

@@ -54,7 +54,9 @@ export interface PartGeometries {
   shelf: THREE.BufferGeometry;
   plinth: THREE.BufferGeometry;
   contact: THREE.BufferGeometry;
-  poolBody: THREE.BufferGeometry;
+  poolBase: THREE.BufferGeometry;
+  poolMast: THREE.BufferGeometry;
+  poolHead: THREE.BufferGeometry;
   poolBand: THREE.BufferGeometry;
   agentBody: THREE.BufferGeometry;
   agentLed: THREE.BufferGeometry;
@@ -118,7 +120,7 @@ export function buildParts(): PartGeometries {
   const gauge = box(0.035, 1, 0.035, 0, 0.5, 0); // escala y = altura
   const marker = new THREE.ConeGeometry(0.075, 0.17, 3);
   marker.rotateX(Math.PI);
-  const hit = box(1, 0.5, 1, 0, 0.25, 0);
+  const hit = box(1, 0.32, 1, 0, 0.16, 0); // altura real da máquina: não rouba o clique da prateleira de baixo
   const boxUnit = box(0.92, 0.26, 0.92, 0, 0.13, 0);
   const edges = new THREE.EdgesGeometry(box(1.02, 0.36, 1.02, 0, 0.18, 0));
   const ring = new THREE.RingGeometry(0.6, 0.66, 48);
@@ -135,14 +137,19 @@ export function buildParts(): PartGeometries {
   contact.rotateX(-Math.PI / 2);
 
   // Pool: um poste com "cabeça" de servidor; só existe para pools vistos na telemetria.
-  const poolBody = merged([cyl(0.35, 0.06, 0, 0.03, 0, 24), cyl(0.05, 1, 0, 0.5, 0, 10), box(0.9, 0.45, 0.5, 0, 1.2, 0)]);
-  const poolBand = box(0.92, 0.04, 0.52, 0, 1.12, 0);
+  const poolBase = cyl(0.35, 0.06, 0, 0.03, 0, 24);
+  const poolMast = cyl(0.05, 1, 0, 0.5, 0, 10); // escala y = altura até a cabeça
+  const poolHead = merged([
+    box(0.9, 0.45, 0.5, 0, 0, 0),
+    ...[-0.12, 0, 0.12].map((y) => box(0.7, 0.012, 0.01, 0, y, 0.255)), // frisos da frente do servidor
+  ]);
+  const poolBand = box(0.92, 0.04, 0.52, 0, -0.2, 0);
   const agentBody = merged([box(0.5, 0.12, 0.35, 0, 0.06, 0), box(0.44, 0.02, 0.29, 0, 0.13, 0)]);
   const agentLed = box(0.06, 0.03, 0.02, 0.17, 0.08, 0.18);
 
   return {
     board, parts, heatsink, fanFrame, rotor, led, strip, hatch, gauge, marker, hit, boxUnit, edges, ring,
-    post, shelf, plinth, contact, poolBody, poolBand, agentBody, agentLed,
+    post, shelf, plinth, contact, poolBase, poolMast, poolHead, poolBand, agentBody, agentLed,
   };
 }
 

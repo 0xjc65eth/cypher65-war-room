@@ -153,10 +153,10 @@ describe('pool links exist only where the data has them', () => {
       ['ckpool', 'CKPool Solo', ['a', 'b']],
       ['public-pool.io', 'public-pool.io', ['c']],
     ]);
-    expect(l.poolLinks.map((k) => [k.deviceId, k.active])).toEqual([
-      ['a', true],
-      ['b', true],
-      ['c', false],
+    expect(l.poolLinks.map((k) => [k.ids, k.active])).toEqual([
+      [['a'], true],
+      [['b'], true],
+      [['c'], false],
     ]);
   });
 
@@ -164,11 +164,30 @@ describe('pool links exist only where the data has them', () => {
     expect(layoutFleet(fleet(3), { agent: { alive: true } }).agent).toBeNull();
     const l = layoutFleet([dev('a', { agent_managed: true }), dev('b', { agent_managed: false })], { agent: { alive: true } });
     expect(l.agent).toMatchObject({ alive: true });
-    expect(l.agentLinks.map((k) => k.deviceId)).toEqual(['a']);
+    expect(l.agentLinks.map((k) => k.ids)).toEqual([['a']]);
     // Agente morto: o nó aparece (LED de offline), mas nenhuma ligação é desenhada.
     const dead = layoutFleet([dev('a', { agent_managed: true })], { agent: { alive: false } });
     expect(dead.agent).toMatchObject({ alive: false });
     expect(dead.agentLinks).toHaveLength(0);
+  });
+});
+
+describe('links stay legible at scale', () => {
+  it('above 40 machines links are merged per rack and destination, never invented', () => {
+    const ck = { provider_id: 'ckpool', label: 'CKPool', host: 'solo.ckpool.org' };
+    const pp = { provider_id: 'pp', label: 'Public', host: 'public-pool.io' };
+    const devs = Array.from({ length: 45 }, (_, i) =>
+      dev(`m-${String(i).padStart(3, '0')}`, { pool: i === 44 ? null : i % 2 ? pp : ck, status: i < 20 ? 'OFFLINE' : 'ONLINE' }),
+    );
+    const l = layoutFleet(devs);
+    // 3 racks (20/20/5) x pools present in each rack.
+    expect(l.poolLinks.length).toBeLessThanOrEqual(6);
+    const covered = l.poolLinks.flatMap((k) => k.ids).sort();
+    expect(covered).toEqual(devs.filter((d) => d.pool).map((d) => d.id).sort());
+    // Rack 0 is all OFFLINE: its links are faint.
+    const rack0 = l.poolLinks.filter((k) => k.ids.every((id) => Number(id.slice(2)) < 20));
+    expect(rack0.length).toBeGreaterThan(0);
+    expect(rack0.every((k) => !k.active)).toBe(true);
   });
 });
 
