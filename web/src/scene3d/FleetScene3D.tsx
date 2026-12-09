@@ -127,7 +127,10 @@ export default function FleetScene3D({
   const [hover, setHover] = useState<number | null>(null);
   const [recenter, setRecenter] = useState(0);
 
-  const animating = !reduced && visible && layout.units.some((u) => u.fanSpin > 0 || u.visual.pulse);
+  // GL por software: tudo parado como em movimento reduzido (só desenha quando algo muda),
+  // para a aba nunca travar. O rpm continua no painel como texto.
+  const still = reduced || software;
+  const animating = !still && visible && layout.units.some((u) => u.fanSpin > 0 || u.visual.pulse);
   const selected = layout.units.find((u) => u.id === selectedId) ?? null;
 
   // Estáveis entre os ticks do relógio: a cena não re-renderiza a cada segundo.
@@ -186,7 +189,7 @@ export default function FleetScene3D({
             layout={layout}
             selectedId={selectedId}
             hover={hover}
-            reduced={reduced}
+            reduced={still}
             lowPower={lowPower}
             software={software}
             recenter={recenter}
@@ -208,7 +211,7 @@ export default function FleetScene3D({
 
       {selected ? <Detail unit={selected} nowMs={nowMs} demo={demo} /> : null}
 
-      <SceneFoot layout={layout} reduced={reduced} />
+      <SceneFoot layout={layout} reduced={still} />
     </div>
   );
 }
@@ -323,11 +326,11 @@ const Hall = memo(function Hall({ layout, selectedId, hover, reduced, lowPower, 
     <>
       <color attach="background" args={[pal.bg]} />
       <fog attach="fog" args={[pal.bg, fitDistance(layout.bounds.radius) * 1.5, fitDistance(layout.bounds.radius) * 3.2]} />
-      <Lights layout={layout} shadows={!lowPower} />
+      <Lights layout={layout} shadows={!lowPower} sky={software ? 1.2 : 0.5} />
       {software ? null : <Environment />}
       <Floor layout={layout} pal={pal} />
       <Racks layout={layout} geo={geo} pal={pal} lowPower={lowPower} />
-      <Units layout={layout} geo={geo} pal={pal} reduced={reduced} stateColor={stateColor} />
+      <Units layout={layout} geo={geo} pal={pal} reduced={reduced} stateColor={stateColor} lite={software} />
       <Links
         layout={layout}
         pal={pal}
@@ -352,7 +355,7 @@ const Hall = memo(function Hall({ layout, selectedId, hover, reduced, lowPower, 
   );
 });
 
-function Lights({ layout, shadows }: { layout: FleetLayout; shadows: boolean }) {
+function Lights({ layout, shadows, sky }: { layout: FleetLayout; shadows: boolean; sky: number }) {
   const key = useRef<THREE.DirectionalLight>(null);
   const r = layout.bounds.radius;
   const [cx, , cz] = layout.bounds.center;
@@ -375,7 +378,7 @@ function Lights({ layout, shadows }: { layout: FleetLayout; shadows: boolean }) 
   }, [r, cx, cz]);
   return (
     <>
-      <hemisphereLight args={['#a7aaae', '#0a0b0d', 0.5]} />
+      <hemisphereLight args={['#a7aaae', '#0a0b0d', sky]} />
       <directionalLight
         ref={key}
         color="#fff4e6"
@@ -521,30 +524,34 @@ function Units({
   pal,
   reduced,
   stateColor,
+  lite,
 }: {
   layout: FleetLayout;
   geo: PartGeometries;
   pal: Palette;
   reduced: boolean;
   stateColor: (u: PlacedUnit) => THREE.Color;
+  /** GL por software: só caixas, metal fosco (sem mapa de ambiente o metal sairia preto). */
+  lite: boolean;
 }) {
   const units = layout.units;
   const n = units.length;
-  const full = layout.lod === 'full';
+  const full = layout.lod === 'full' && !lite;
+  const metal = lite ? 0.3 : 1;
   const mats = useMemo(() => {
     const hatch = hatchTexture();
     return {
       pcb: new THREE.MeshStandardMaterial({ color: pal.pcb, roughness: 0.72, metalness: 0.05 }),
-      parts: new THREE.MeshStandardMaterial({ color: pal.chassis, roughness: 0.48, metalness: 0.78 }),
-      sink: new THREE.MeshStandardMaterial({ color: pal.heatsink, roughness: 0.38, metalness: 0.95 }),
+      parts: new THREE.MeshStandardMaterial({ color: pal.chassis, roughness: 0.48, metalness: 0.78 * metal }),
+      sink: new THREE.MeshStandardMaterial({ color: pal.heatsink, roughness: 0.38, metalness: 0.95 * metal }),
       fan: new THREE.MeshStandardMaterial({ color: pal.fan, roughness: 0.6, metalness: 0 }),
-      chassis: new THREE.MeshStandardMaterial({ color: pal.chassis, roughness: 0.5, metalness: 0.78 }),
+      chassis: new THREE.MeshStandardMaterial({ color: pal.chassis, roughness: 0.5, metalness: 0.78 * metal }),
       led: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
       hatch: new THREE.MeshStandardMaterial({ color: pal.nodata, map: hatch, roughness: 0.9, metalness: 0 }),
       gauge: new THREE.MeshBasicMaterial({ color: pal.link, toneMapped: false }),
       marker: new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
     };
-  }, [pal]);
+  }, [pal, metal]);
   useEffect(
     () => () => {
       mats.hatch.map?.dispose();
