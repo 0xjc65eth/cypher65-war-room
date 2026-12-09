@@ -19,6 +19,8 @@ import pytest
 
 from services.mutation_auth import is_dangerous_mutation
 
+pytestmark = pytest.mark.usefixtures("no_market_network")
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WEB_SRC = ROOT / "web" / "src"
 CLIENT = WEB_SRC / "api" / "client.ts"

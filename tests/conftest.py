@@ -197,3 +197,24 @@ class MockConn:
 
     def close(self):
         self.closed = True
+
+
+# ── Hermetic market fetches ────────────────────────────────────────────────
+# GET /api/snapshot runs enrich_snapshot → hashrate_market.fetch_all_offers
+# synchronously (Braiins / MRR / NiceHash / Parasite over HTTP). Tests that
+# only exercise routing, auth or fleet payloads must not reach the network:
+# opt in with `pytestmark = pytest.mark.usefixtures("no_market_network")`.
+# fetch_all_offers resolves the per-provider fetchers by module global at
+# call time, so stubbing them here covers app.py and snapshot_enrichment.
+@pytest.fixture
+def no_market_network(monkeypatch):
+    from services import hashrate_market
+
+    for name in (
+        "fetch_braiins_offer",
+        "fetch_mrr_offer",
+        "fetch_nicehash_offer",
+        "fetch_parasite_offer",
+    ):
+        monkeypatch.setattr(hashrate_market, name, lambda *a, **k: None)
+    yield

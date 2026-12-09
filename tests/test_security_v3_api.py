@@ -20,6 +20,8 @@ from services.auth import create_token
 
 import app as _app_module
 
+pytestmark = pytest.mark.usefixtures("no_market_network")
+
 app = _app_module.app
 REMOTE = {"REMOTE_ADDR": "203.0.113.5"}
 

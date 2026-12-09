@@ -9,6 +9,8 @@ import pytest
 from app import app
 from services.security_headers import V3_BASE_CSP, build_v3_csp
 
+pytestmark = pytest.mark.usefixtures("no_market_network")
+
 SENTINEL = b"TOP-SECRET-SENTINEL"
 
 

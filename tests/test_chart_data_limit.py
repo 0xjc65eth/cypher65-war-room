@@ -6,6 +6,8 @@ import pytest
 
 from app import app
 
+pytestmark = pytest.mark.usefixtures("no_market_network")
+
 
 @pytest.fixture
 def client():
