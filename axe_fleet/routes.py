@@ -872,6 +872,10 @@ def device_telemetry(device_id: str, tenant_id: str = ""):
 # ── Per-device chart data endpoint ───────────────────────────────────────
 
 
+_CHART_LIMIT_DEFAULT = 120
+_CHART_LIMIT_MAX = 1000
+
+
 @axe_fleet_bp.route("/devices/<device_id>/chart-data", methods=["GET"])
 @require_tenant
 @_role_required("viewer")
@@ -886,7 +890,10 @@ def device_chart_data(device_id: str, tenant_id: str = ""):
     if not device:
         return jsonify({"error": "device not found"}), 404
 
-    limit = request.args.get("limit", 120, type=int)
+    # A non-integer falls back to the default (type=int); the clamp keeps
+    # SQLite from ever seeing LIMIT -1 (unbounded) or a huge scan.
+    limit = request.args.get("limit", _CHART_LIMIT_DEFAULT, type=int)
+    limit = max(1, min(_CHART_LIMIT_MAX, limit))
     series = _registry.get_telemetry_chart_data(
         device_id, limit=limit, tenant_id=tenant_id
     )
