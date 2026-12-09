@@ -55,7 +55,7 @@ describe('AlertsView', () => {
     routes['/api/alerts'] = ok({ alerts: [] });
     renderView();
     expect(screen.getByText(/Carregando alertas ativos/)).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByRole('status', { name: 'Estado do feed de alertas' })).toHaveTextContent('CARREGANDO');
+    expect(screen.getByRole('status')).toHaveTextContent('CARREGANDO');
   });
 
   it('lists active alerts newest first with written severity, UTC time, age and device', async () => {
@@ -76,7 +76,7 @@ describe('AlertsView', () => {
     expect(items[2]).toHaveTextContent('sem valor');
     expect(items[2]).toHaveTextContent('sem mensagem');
     expect(items[2]).not.toHaveTextContent('1970');
-    expect(screen.getByRole('status', { name: 'Estado do feed de alertas' })).toHaveTextContent('FEED ATIVO');
+    expect(screen.getByRole('status')).toHaveTextContent('FEED ATIVO');
     expect(calls[0]).toBe(`/api/alerts?limit=${ALERTS_LIMIT}`);
   });
 
@@ -122,7 +122,7 @@ describe('AlertsView', () => {
     routes['/api/alerts'] = { status: 401, body: { error: 'unauthorized' } };
     renderView();
     expect(await screen.findByRole('alert')).toHaveTextContent('Sessão expirada ou ausente');
-    expect(screen.getByRole('status', { name: 'Estado do feed de alertas' })).toHaveTextContent('SEM AUTORIZAÇÃO');
+    expect(screen.getByRole('status')).toHaveTextContent('SEM AUTORIZAÇÃO');
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
     // 401 is not retried.
     expect(calls).toHaveLength(1);
@@ -138,7 +138,7 @@ describe('AlertsView', () => {
     routes['/api/alerts'] = 'network';
     renderView();
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível consultar /api/alerts');
-    expect(screen.getByRole('status', { name: 'Estado do feed de alertas' })).toHaveTextContent('FALHA NA CONSULTA');
+    expect(screen.getByRole('status')).toHaveTextContent('FALHA NA CONSULTA');
   });
 
   it('keeps the last rows labeled "última leitura" when a later poll fails', async () => {
@@ -150,9 +150,9 @@ describe('AlertsView', () => {
       await client.refetchQueries({ queryKey: ['alerts', 'list'] });
     });
     await waitFor(() =>
-      expect(screen.getByRole('status', { name: 'Estado do feed de alertas' })).toHaveTextContent('SEM CONEXÃO'),
+      expect(screen.getByRole('status')).toHaveTextContent('SEM CONEXÃO'),
     );
-    expect(screen.getByRole('status', { name: 'Estado do feed de alertas' })).toHaveTextContent('última leitura');
+    expect(screen.getByLabelText('Estado do feed de alertas')).toHaveTextContent('última leitura');
     const items = within(screen.getByRole('list', { name: 'Alertas ativos' })).getAllByRole('listitem');
     expect(items).toHaveLength(3);
     expect(items[0]).toHaveTextContent('última leitura');

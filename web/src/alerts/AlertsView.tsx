@@ -72,11 +72,14 @@ export function AlertsView({ nowMs }: { nowMs: number }) {
 
   return (
     <div className="al">
-      <header className="al-signal" role="status" aria-label="Estado do feed de alertas">
-        <span className={`al-signal__link al-signal__link--${linkState}`}>{linkText}</span>
+      {/* Só o estado é região viva: a idade muda a cada segundo e não deve ser anunciada. */}
+      <div className="al-signal" role="group" aria-label="Estado do feed de alertas">
+        <span className={`al-signal__link al-signal__link--${linkState}`} role="status">
+          {linkText}
+        </span>
         <span className="al-signal__meta">{metaText}</span>
         <span className="al-signal__ro">somente leitura</span>
-      </header>
+      </div>
 
       <div className="al-filters" role="group" aria-label="Filtros de alertas">
         <fieldset className="al-mode">
