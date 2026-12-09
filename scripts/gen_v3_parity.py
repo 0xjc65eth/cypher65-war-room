@@ -88,6 +88,11 @@ V3_STATUS: dict[str, str] = {
     "remote-panel": "testado",
     "hr-compare-panel": "testado",
     "axe-fleet-panel": "testado",
+    # Referência: conteúdo estático. Doações/endereços e voto de feedback
+    # seguem no painel atual (support-panel fica falta).
+    "section-docs": "testado",
+    "learning-panel": "testado",
+    "docs-support": "testado",
 }
 
 _VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
