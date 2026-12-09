@@ -178,6 +178,16 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(page.getByText('Marcos ausentes no snapshot.')).toBeVisible();
   });
 
+  test('ranking: páginas extras com 403 têm estado próprio, sem botão de repetir', async ({ page, net }) => {
+    net.mutate = enrich;
+    net.override['/api/leaderboard'] = () => ({ status: 403, body: { error: 'forbidden', code: 'OPERATOR_SCOPED_DATA' } });
+    await page.goto('/v3/analise/ranking');
+    await page.getByRole('button', { name: 'Carregar mais 50' }).click();
+    await expect(page.getByRole('alert')).toContainText('SEM AUTORIZAÇÃO para as próximas páginas');
+    await expect(page.getByRole('button', { name: /Carregar mais|Tentar/ })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: /Ranking da pool/ }).getByRole('row')).toHaveCount(31);
+  });
+
   test('tenant nomeado: dados do operador fora do snapshot têm estado próprio', async ({ page, net }) => {
     net.mutate = (body) => {
       enrich(body);

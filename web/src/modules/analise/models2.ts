@@ -38,6 +38,7 @@ const ACTION_TEXT: Record<string, string> = {
   'VER FLEET': 'VER FROTA',
   'VER PROBABILITY': 'VER PROBABILIDADE',
   'VER MARKET': 'VER MERCADO',
+  'VER AUTOMATIONS': 'VER AUTOMAÇÕES',
 };
 
 /** Rota v3 do painel do legado: a seção cujo legacyAnchor é o painel. */
@@ -334,6 +335,16 @@ export function marcoLabel(label: string): string {
   if (m) return `${m[1]} bloco${m[1] === '1' ? '' : 's'} minerado${m[1] === '1' ? '' : 's'}`;
   m = label.match(/^(\d+) blocks confirmed on-chain$/);
   if (m) return `${m[1]} blocos confirmados na cadeia`;
+  m = label.match(/^total work: (.+)$/);
+  if (m) return `trabalho total: ${m[1]}`;
+  m = label.match(/^top (\d+) on leaderboard$/);
+  if (m) return `top ${m[1]} no ranking`;
+  m = label.match(/^best diff: (.+)$/);
+  if (m) return `melhor share: ${m[1]}`;
+  m = label.match(/^(\d+) (hour|days?) uptime$/);
+  if (m) return `${m[1]} ${m[2] === 'hour' ? 'hora' : m[1] === '1' ? 'dia' : 'dias'} online`;
+  m = label.match(/^(\d+) high-diff events?$/);
+  if (m) return `${m[1]} evento${m[1] === '1' ? '' : 's'} de alta dificuldade`;
   return label;
 }
 

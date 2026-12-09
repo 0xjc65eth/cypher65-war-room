@@ -263,6 +263,14 @@ describe('participação / marcos / ranking', () => {
     expect(marcoLabel('uptime ≥ 7 days')).toBe('tempo online ≥ 7 dias');
     expect(marcoLabel('1 block mined')).toBe('1 bloco minerado');
     expect(marcoLabel('algo novo')).toBe('algo novo');
+    expect(marcoLabel('total work: 1.2T')).toBe('trabalho total: 1.2T');
+    expect(marcoLabel('top 3 on leaderboard')).toBe('top 3 no ranking');
+    expect(marcoLabel('best diff: 4.5G')).toBe('melhor share: 4.5G');
+    expect(marcoLabel('1 hour uptime')).toBe('1 hora online');
+    expect(marcoLabel('1 day uptime')).toBe('1 dia online');
+    expect(marcoLabel('30 days uptime')).toBe('30 dias online');
+    expect(marcoLabel('1 high-diff event')).toBe('1 evento de alta dificuldade');
+    expect(marcoLabel('4 high-diff events')).toBe('4 eventos de alta dificuldade');
     const m = buildMarcos(snap({ milestones: [{ tier: 'SILVER', label: 'uptime ≥ 1 day' }] }));
     expect(m.marcos).toEqual([{ tier: 'PRATA', tone: 'silver', label: 'tempo online ≥ 1 dia' }]);
     expect(buildMarcos(snap({ milestones: [] })).marcos).toEqual([]);
