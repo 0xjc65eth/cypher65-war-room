@@ -1,7 +1,7 @@
 // Linhas do painel de detalhe 3D. Puro: ausente vira "—" (com "sem valor"), nunca 0.
-// Mesma formatação numérica da tabela do 2D (toFixed), para os dois lados baterem.
+// Mesma formatação numérica da tabela do 2D (pt-BR), para os dois lados baterem.
 import { formatAge, freshness } from '../telemetry/freshness';
-import { formatHashrate, toFiniteNumber } from '../ui/format';
+import { formatHashrate, formatNumber, toFiniteNumber } from '../ui/format';
 import { deviceState, telemetryTs, vrTemp } from '../mission/model';
 import { devicePool, type SceneDevice } from './layout';
 
@@ -15,7 +15,7 @@ export interface DetailRow {
 
 const num = (v: unknown, digits: number, min = -Infinity): string | null => {
   const n = toFiniteNumber(v, min);
-  return n == null ? null : n.toFixed(digits);
+  return n == null ? null : formatNumber(n, digits);
 };
 
 export function detailRows(d: SceneDevice): DetailRow[] {
@@ -45,7 +45,7 @@ export function detailRows(d: SceneDevice): DetailRow[] {
   const pool = devicePool(d);
   return [
     { key: 'hashrate', label: 'Hashrate', value: hr?.value ?? null, unit: hr?.unit },
-    { key: 'asic', label: 'ASIC', value: asic == null ? null : asic.toFixed(1), unit: '°C' },
+    { key: 'asic', label: 'ASIC', value: asic == null ? null : formatNumber(asic, 1), unit: '°C' },
     { key: 'vreg', label: 'Regulador', value: num(vrTemp(d), 1), unit: '°C' },
     { key: 'power', label: 'Potência', value: num(t.power_watts, 1, 0), unit: 'W' },
     { key: 'eff', label: 'Eficiência', value: eff, unit: t.efficiency_calc ? 'J/TH · calc' : 'J/TH' },

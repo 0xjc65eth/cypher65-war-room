@@ -258,11 +258,12 @@ async function expectOverlayValues(page, d) {
   const region = overlay(page, d);
   await expect(region).toBeVisible();
   await expect(region).toHaveAttribute('data-testid', 'fleet-3d-detail');
-  // valores reais da fixture (hashrate 1.22e12 → "1.22 TH/s"; °C e W com uma casa)
-  const hs = (d.telemetry.hashrate_hs / 1e12).toFixed(2);
+  // valores reais da fixture em pt-BR (hashrate 1.22e12 → "1,22 TH/s"; °C e W com uma casa)
+  const br = (n, digits) => n.toFixed(digits).replace('.', ',');
+  const hs = br(d.telemetry.hashrate_hs / 1e12, 2);
   await expect(region).toContainText(new RegExp(`${hs}\\s*TH/s`));
-  await expect(region).toContainText(d.telemetry.temperature.toFixed(1));
-  await expect(region).toContainText(d.telemetry.power_watts.toFixed(1));
+  await expect(region).toContainText(br(d.telemetry.temperature, 1));
+  await expect(region).toContainText(br(d.telemetry.power_watts, 1));
 }
 
 // ===========================================================================

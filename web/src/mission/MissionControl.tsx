@@ -381,9 +381,11 @@ function Matrix({
       <h2 className={compact ? 'mc-h mc-h--sub' : 'mc-h'}>{label}</h2>
       <div
         className={`mc-matrix${labeled ? ' mc-matrix--labeled' : ''}${dense ? ' mc-matrix--dense' : ''}`}
+        role="group"
+        aria-label="Máquinas: use as setas para percorrer e Enter para abrir os traços"
         onKeyDown={onCellsKey}
       >
-        {devices.map((d) => {
+        {devices.map((d, i) => {
           const s = deviceState(d);
           const issues = issueLabels(d);
           const label = `${deviceName(d)}: ${STATE_LABEL[s]}${issues.length ? ` (${issues.join(', ')})` : ''}`;
@@ -395,6 +397,8 @@ function Matrix({
               aria-label={label}
               title={label}
               aria-pressed={d.id === selectedId}
+              // Tabindex rotativo: entra pela máquina aberta (ou a primeira).
+              tabIndex={d.id === selectedId || (selectedId == null && i === 0) ? 0 : -1}
               onClick={() => onPick(d.id)}
             >
               {labeled ? (

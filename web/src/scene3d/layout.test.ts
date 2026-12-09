@@ -235,10 +235,10 @@ describe('detail rows never invent a value', () => {
   it('formats measured values like the 2D table, with units', () => {
     const rows = detailRows(dev('a', { pool: { provider_id: 'ckpool', label: 'CKPool Solo', host: 'solo.ckpool.org' } }, { hashrate_hs: 1.15e12, temperature: 56.3, temp_vreg: 61, power_watts: 17.3, fan_rpm: 4520 }));
     const by = Object.fromEntries(rows.map((r) => [r.key, r]));
-    expect(by.hashrate).toMatchObject({ value: '1.15', unit: 'TH/s' });
-    expect(by.asic).toMatchObject({ value: '56.3', unit: '°C' });
-    expect(by.vreg.value).toBe('61.0');
-    expect(by.fan.value).toBe('4520');
+    expect(by.hashrate).toMatchObject({ value: '1,15', unit: 'TH/s' });
+    expect(by.asic).toMatchObject({ value: '56,3', unit: '°C' });
+    expect(by.vreg.value).toBe('61,0');
+    expect(by.fan.value).toBe('4.520');
     expect(by.pool.value).toBe('CKPool Solo');
   });
 
@@ -301,7 +301,7 @@ describe('0 vs null on machines that are not reporting', () => {
         dev('x', { status: 'OFFLINE' }, { hashrate_hs: 0, fan_rpm: 5000, power_watts: 0, temperature: 40, last_known_hashrate_hs: 1.1e12 }),
       ).map((r) => [r.key, r]),
     );
-    expect(rows.hashrate).toMatchObject({ label: 'Hashrate (último conhecido)', value: '1.10', unit: 'TH/s' });
+    expect(rows.hashrate).toMatchObject({ label: 'Hashrate (último conhecido)', value: '1,10', unit: 'TH/s' });
     expect(rows.fan.value).toBeNull();
     expect(rows.power.value).toBeNull();
     expect(rows.asic.value).toBeNull();
