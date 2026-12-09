@@ -1,0 +1,102 @@
+"""Security: the /v3 SPA is read-only — it never reaches a command endpoint.
+
+Scans every non-test source file under ``web/src`` and fails if it:
+
+* references an ``/api/...`` path that ``services.mutation_auth`` classifies as
+  a dangerous mutation (device commands, power plugs, wallet, purchases…) —
+  tied to that canonical list, so new command routes are covered for free;
+* references device-control / command / confirmation / automation paths;
+* issues any HTTP method other than GET, or calls ``fetch``/XHR/WebSocket
+  outside ``web/src/api/client.ts`` (whose ``apiGet`` hard-codes GET).
+
+Adding a write path to v3 must be a deliberate, security-reviewed change to
+this test, never a silent drift.
+"""
+import pathlib
+import re
+
+import pytest
+
+from services.mutation_auth import is_dangerous_mutation
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+WEB_SRC = ROOT / "web" / "src"
+CLIENT = WEB_SRC / "api" / "client.ts"
+
+_TEST_FILE = re.compile(r"\.(test|spec)\.[tj]sx?$")
+_API_LITERAL = re.compile(r"""['"`](/api/[^'"`\s]*)""")
+_TEMPLATE_EXPR = re.compile(r"\$\{[^}]*\}")
+
+FORBIDDEN_PATH = re.compile(
+    r"^/api/("
+    r"devices/[^/]+/(command|commands|test)"  # routes/device_control.py
+    r"|axe-fleet/devices/[^/]+/(restart|identify|pause|resume|config|refresh)"
+    r"|axe-fleet/(power-plugs|miners|scan|test-devices|devices/restore)"
+    r"|alerts/acknowledge|automation|auto-pilot"
+    r"|upgrade|connect-wallet|set-address|settings|rentals|agent"
+    r")"
+    r"|confirm"
+)
+FORBIDDEN_METHOD = re.compile(r"""method\s*:\s*['"`](?!GET['"`])""", re.IGNORECASE)
+RAW_NETWORK = re.compile(r"\b(fetch\s*\(|XMLHttpRequest|WebSocket\s*\(|EventSource\s*\(|sendBeacon)")
+
+
+def _sources():
+    files = [
+        p for p in WEB_SRC.rglob("*")
+        if p.suffix in (".ts", ".tsx", ".js", ".jsx") and not _TEST_FILE.search(p.name)
+    ]
+    assert files, "web/src not found or empty — guard would be vacuous"
+    return files
+
+
+def _api_paths(text: str):
+    for raw in _API_LITERAL.findall(text):
+        path = _TEMPLATE_EXPR.sub("x", raw).split("?", 1)[0]
+        yield path
+
+
+def test_guard_sees_the_known_read_endpoints():
+    found = {p for f in _sources() for p in _api_paths(f.read_text())}
+    assert "/api/snapshot" in found  # proves the scanner actually extracts paths
+
+
+@pytest.mark.parametrize("path", [
+    "/api/devices/x/command",
+    "/api/axe-fleet/devices/x/restart",
+    "/api/axe-fleet/power-plugs/x/off",
+    "/api/alerts/acknowledge",
+])
+def test_guard_would_catch_command_paths(path):
+    assert FORBIDDEN_PATH.search(path) or is_dangerous_mutation(path, "POST")
+
+
+def test_no_command_or_mutation_endpoints_in_web_src():
+    offenders = []
+    for f in _sources():
+        for path in _api_paths(f.read_text()):
+            if is_dangerous_mutation(path, "POST") or FORBIDDEN_PATH.search(path):
+                offenders.append(f"{f.relative_to(ROOT)}: {path}")
+    assert not offenders, offenders
+
+
+def test_no_non_get_methods_in_web_src():
+    offenders = [
+        str(f.relative_to(ROOT)) for f in _sources() if FORBIDDEN_METHOD.search(f.read_text())
+    ]
+    assert not offenders, offenders
+
+
+def test_network_calls_only_through_api_client():
+    offenders = [
+        str(f.relative_to(ROOT))
+        for f in _sources()
+        if f != CLIENT and RAW_NETWORK.search(f.read_text())
+    ]
+    assert not offenders, offenders
+
+
+def test_api_client_is_get_only():
+    text = CLIENT.read_text()
+    assert "method: 'GET'" in text
+    assert not re.search(r"export\s+(async\s+)?function\s+api(Post|Put|Patch|Delete)", text)
