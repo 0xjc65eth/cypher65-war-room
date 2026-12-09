@@ -78,6 +78,13 @@ const test = withCspGuard(base).extend({
         const [fixture, age] = state.mode === 'stale' ? [STALE, STALE_AGE_SEC] : [FRESH, 0];
         return route.fulfill({ status: 200, contentType: 'application/json', body: snapshotBody(fixture, age) });
       }
+      // Telas que leem /api/alerts (Telemetria, Alertas): lista vazia honesta, sem inventar alerta.
+      if (url.pathname === '/api/alerts') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"alerts":[]}' });
+      }
+      if (url.pathname === '/api/alerts/history') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"history":[]}' });
+      }
       if (url.pathname.startsWith('/api/')) {
         state.unexpected.push(url.href);
         return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });

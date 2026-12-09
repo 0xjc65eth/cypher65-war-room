@@ -15,8 +15,10 @@
  *               localStorage "v3.mc.view"
  *   container   [data-testid=fleet-3d], data-ready="true" after the first frame,
  *               data-picks='[{"id","x","y"}]' (CSS px relative to the canvas),
- *               role=img with aria-label "Vista 3D: N máquinas, X nominal, Y em
- *               atenção, Z offline, W sem dados"; canvas preserveDrawingBuffer
+ *               canvas preserveDrawingBuffer; [data-testid=fleet-3d-scene] (canvas
+ *               only) role=img, aria-label "Vista 3D: N máquinas, X nominal, Y em
+ *               atenção, Z offline, W sem dados" — kept off the container so its
+ *               buttons are not made presentational (axe nested-interactive)
  *   list        region "Máquinas (3D)": buttons with the same aria-label as the 2D
  *               matrix cells ("<name>: <STATE> (<issues>)"), aria-pressed
  *   overlay     role=region "Resumo 3D <name>" (testid fleet-3d-detail); the 2D
@@ -33,8 +35,10 @@
  */
 import { test as base, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { withCspGuard } from './support/csp-guard.js';
 
+const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core'), 'utf8');
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 const SNAPSHOT = fixture('snapshot-fresh.json');
 const HEALTH = fixture('fleet-health.json');
@@ -152,6 +156,7 @@ const test = withCspGuard(base).extend({
 const viewGroup = (page) => page.getByRole('group', { name: 'Visualização' });
 const viewBtn = (page, name) => viewGroup(page).getByRole('button', { name, exact: true });
 const fleet3d = (page) => page.getByTestId('fleet-3d');
+const scene3d = (page) => page.getByTestId('fleet-3d-scene'); // canvas-only role=img (pedido ao anatomy)
 const matrix = (page) => page.getByRole('region', { name: 'Matriz da frota' });
 const detail = (page, d) => page.getByRole('region', { name: `Máquina ${d.name}` });
 const overlay = (page, d) => page.getByRole('region', { name: `Resumo 3D ${d.name}` });
@@ -193,14 +198,41 @@ async function canvasPixelStats(page, canvas) {
   }, png);
 }
 
+/** Screen position of a device from data-picks, once two reads 300 ms apart agree (throttle ~150 ms). */
+async function stablePick(page, deviceId) {
+  const read = async () => {
+    const picks = JSON.parse((await fleet3d(page).getAttribute('data-picks')) || '[]');
+    return picks.find((p) => p.id === deviceId) ?? null;
+  };
+  let last = null;
+  await expect
+    .poll(
+      async () => {
+        const cur = await read();
+        const same = cur && last && Math.abs(cur.x - last.x) < 1 && Math.abs(cur.y - last.y) < 1;
+        last = cur;
+        return Boolean(same);
+      },
+      { intervals: [300], timeout: 10000, message: `data-picks sem posição estável para ${deviceId}` },
+    )
+    .toBe(true);
+  return last;
+}
+
+async function seriousAxeViolations(page) {
+  // preload:false — o preload de CSSOM do axe buscaria o Google Fonts e violaria connect-src.
+  if (!(await page.evaluate(() => typeof window.axe === 'object'))) await page.evaluate(AXE_SOURCE);
+  const report = await page.evaluate(() => window.axe.run(document, { preload: false }));
+  expect(report.passes.length + report.violations.length).toBeGreaterThan(10);
+  return report.violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map(({ id, impact, help, nodes }) => ({ id, impact, help, targets: nodes.map((n) => n.target.join(' ')) }));
+}
+
 /** Click the device on the canvas using the container's data-picks (screen coords). */
 async function clickDeviceOnCanvas(page, deviceId) {
   const canvas = fleet3d(page).locator('canvas');
-  await expect
-    .poll(async () => JSON.parse((await fleet3d(page).getAttribute('data-picks')) || '[]').some((p) => p.id === deviceId))
-    .toBe(true);
-  const picks = JSON.parse(await fleet3d(page).getAttribute('data-picks'));
-  const target = picks.find((p) => p.id === deviceId);
+  const target = await stablePick(page, deviceId);
   await canvas.click({ position: { x: target.x, y: target.y } });
 }
 
@@ -245,7 +277,7 @@ test.describe('telemetria 2D (base atual)', { tag: '@webgl' }, () => {
     await expect(matrix(page)).toBeVisible();
     await expect(matrix(page).getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') })).toBeVisible();
     await expect(matrix(page).getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') })).toBeVisible();
-    await expect(page.getByTestId('fleet-3d')).toHaveCount(0);
+    await expect(fleet3d(page)).toBeHidden(); // desmontado ou escondido, nunca visível em 2D
     await matrix(page).getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') }).click();
     await expect(detail(page, HOT)).toContainText(HOT.model);
     expect(net.hits.health).toBeGreaterThan(0);
@@ -258,6 +290,11 @@ test.describe('telemetria 2D (base atual)', { tag: '@webgl' }, () => {
 // Do not skip: the CTO runs this after the 3D branch is integrated.
 // ===========================================================================
 test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
+  // Sem movimento ocioso: data-picks estável para os cliques no canvas.
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  });
+
   test('toggle 2D|3D: 2D por padrão; 3D desenha um canvas não uniforme sob a CSP', async ({ page, csp }) => {
     await openTelemetry(page);
     await expect(viewBtn(page, '2D')).toHaveAttribute('aria-pressed', 'true');
@@ -291,8 +328,8 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
   test('estados offline/atenção expressos em texto e aria, não só cor', async ({ page }) => {
     await openTelemetry(page);
     await switchTo3d(page);
-    await expect(fleet3d(page)).toHaveAttribute('role', 'img');
-    await expect(fleet3d(page)).toHaveAttribute(
+    await expect(scene3d(page)).toHaveAttribute('role', 'img');
+    await expect(scene3d(page)).toHaveAttribute(
       'aria-label',
       'Vista 3D: 4 máquinas, 1 nominal, 1 em atenção, 1 offline, 1 sem dados',
     );
@@ -307,6 +344,15 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
     await expect(overlay(page, OFFLINE)).toContainText('sem valor');
   });
 
+  test('axe com 3D ativo e máquina selecionada: sem violações serious/critical', async ({ page, csp }) => {
+    await openTelemetry(page);
+    await switchTo3d(page);
+    await clickDeviceOnCanvas(page, HOT.id);
+    await expect(overlay(page, HOT)).toBeVisible();
+    expect(csp.all()).toEqual([]);
+    expect(await seriousAxeViolations(page)).toEqual([]);
+  });
+
   test('seleção feita em 3D continua ao voltar para 2D', async ({ page }) => {
     await openTelemetry(page);
     await switchTo3d(page);
@@ -315,7 +361,7 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
 
     await viewBtn(page, '2D').click();
     await expect(viewBtn(page, '2D')).toHaveAttribute('aria-pressed', 'true');
-    await expect(fleet3d(page)).toHaveCount(0);
+    await expect(fleet3d(page)).toBeHidden();
     await expect(matrix(page).getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -356,7 +402,7 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
     await expect(badge).toHaveText(/DEMONSTRAÇÃO — dados fictícios/);
     const realNames = HEALTH.device_health.map((d) => d.name);
     const assertNoRealDevices = async () => {
-      for (const name of realNames) await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+      for (const name of realNames) await expect(page.getByText(name)).toHaveCount(0); // inclui o alerta real no registro
       await expect(page.getByRole('button', { name: /^demo-/ }).first()).toBeAttached();
     };
     await assertNoRealDevices();
@@ -393,9 +439,7 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
       const px = await canvasPixelStats(page, fleet3d(page).locator('canvas'));
       expect(px.colours).toBeGreaterThan(8);
 
-      const picks = JSON.parse((await fleet3d(page).getAttribute('data-picks')) || '[]');
-      const target = picks.find((p) => p.id === HOT.id);
-      expect(target, 'data-picks sem a máquina').toBeTruthy();
+      const target = await stablePick(page, HOT.id);
       await fleet3d(page).locator('canvas').tap({ position: { x: target.x, y: target.y } });
       await expect(overlay(page, HOT)).toBeVisible();
     });
