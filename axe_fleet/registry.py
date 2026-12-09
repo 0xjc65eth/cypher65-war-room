@@ -1621,19 +1621,19 @@ class DeviceRegistry:
     def get_recent_telemetry(
         self, device_id: str, limit: int = 120, tenant_id: str = ""
     ) -> list:
-        """Get recent telemetry entries for a device, scoped to tenant."""
+        """Get recent telemetry entries for a device, scoped to tenant.
+
+        Fail closed: an empty tenant_id returns [] instead of reading every
+        tenant's rows for that device id (ids are not globally owned)."""
+        tenant_id = str(tenant_id or "").strip()
+        if not tenant_id:
+            return []
         conn = self._get_db()
         c = conn.cursor()
-        if tenant_id:
-            c.execute(
-                "SELECT * FROM axe_telemetry WHERE device_id=? AND tenant_id=? ORDER BY ts DESC LIMIT ?",
-                (device_id, tenant_id, limit),
-            )
-        else:
-            c.execute(
-                "SELECT * FROM axe_telemetry WHERE device_id=? ORDER BY ts DESC LIMIT ?",
-                (device_id, limit),
-            )
+        c.execute(
+            "SELECT * FROM axe_telemetry WHERE device_id=? AND tenant_id=? ORDER BY ts DESC LIMIT ?",
+            (device_id, tenant_id, limit),
+        )
         rows = c.fetchall()
         conn.close()
         result = []
