@@ -362,6 +362,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Bundle budget (3D chunk lazy ≤ 300 kB gzip, entrada sem three.js)
+        working-directory: ./
+        run: node scripts/check_v3_bundle_budget.mjs web/dist
+
       # E2E do v3 no mesmo molde do job e2e: deps da raiz (Playwright + axe-core),
       # venv Python e Chromium sem sudo. O playwright.v3.config.js sobe sozinho um
       # Flask SEM pollers (scripts/e2e_v3_server.py importa `app` sem __main__,
