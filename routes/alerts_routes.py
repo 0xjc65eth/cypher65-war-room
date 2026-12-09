@@ -131,7 +131,11 @@ def _valid_action(command) -> bool:
     """Only commands the autopilot knows how to dry-run may be stored."""
     from core.alerts.automation_engine import AutomationEngine
 
-    return command in AutomationEngine.ACTION_PREDICTED_OUTCOMES
+    # A list or dict would raise TypeError on the dict lookup (500).
+    return (
+        isinstance(command, str)
+        and command in AutomationEngine.ACTION_PREDICTED_OUTCOMES
+    )
 
 
 def _member_denied():

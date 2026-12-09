@@ -345,8 +345,16 @@ def registered_users_exist() -> bool:
             return conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
         finally:
             conn.close()
-    except sqlite3.Error:
-        return False
+    except sqlite3.OperationalError as e:
+        # Fresh install: no users table yet means nobody registered.
+        if "no such table" in str(e):
+            return False
+        log.warning("[tenant] users lookup failed, enforcing auth: %s", e)
+        return True
+    except sqlite3.Error as e:
+        # Fail closed: a broken lookup must not reopen the operator account.
+        log.warning("[tenant] users lookup failed, enforcing auth: %s", e)
+        return True
 
 
 def auth_enforced() -> bool:

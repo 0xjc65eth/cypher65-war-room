@@ -56,6 +56,8 @@ export function refreshSession(): Promise<boolean> {
       if (!res.ok) return false;
       const data = (await res.json()) as Record<string, unknown>;
       if (typeof data.access_token !== 'string' || !data.access_token) return false;
+      // Logout ou troca de conta durante a troca: não ressuscitar a sessão antiga.
+      if (readSession()?.refresh_token !== refresh) return false;
       localStorage.setItem(
         AUTH_SESSION_KEY,
         JSON.stringify({
