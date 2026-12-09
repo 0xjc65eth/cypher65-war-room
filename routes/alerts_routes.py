@@ -144,7 +144,9 @@ def _member_denied():
     if ROLE_PRIORITY.get(role, 0) >= ROLE_PRIORITY["member"]:
         return None
     return (
-        jsonify({"error": "permission denied", "required_role": "member", "role": role}),
+        jsonify(
+            {"error": "permission denied", "required_role": "member", "role": role}
+        ),
         403,
     )
 
@@ -196,7 +198,10 @@ def api_automation_rules(tenant_id: str = ""):
         conn.close()
         return (
             jsonify(
-                {"success": False, "error": f"invalid action_command: {data['action_command']}"}
+                {
+                    "success": False,
+                    "error": f"invalid action_command: {data['action_command']}",
+                }
             ),
             400,
         )
@@ -288,7 +293,10 @@ def api_automation_rule(rule_id: int, tenant_id: str = ""):
         conn.close()
         return (
             jsonify(
-                {"success": False, "error": f"invalid action_command: {data['action_command']}"}
+                {
+                    "success": False,
+                    "error": f"invalid action_command: {data['action_command']}",
+                }
             ),
             400,
         )

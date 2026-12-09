@@ -33,7 +33,16 @@ REJECT_RATE_WARN_PCT = 3.0
 REJECT_MIN_SHARES = 50
 COOLDOWN_SECONDS = 300
 
-_BITAXE_HINTS = ("bitaxe", "gamma", "supra", "ultra", "nerd", "axe", "esp-miner", "lucky")
+_BITAXE_HINTS = (
+    "bitaxe",
+    "gamma",
+    "supra",
+    "ultra",
+    "nerd",
+    "axe",
+    "esp-miner",
+    "lucky",
+)
 
 Signature = Tuple[str, str, str]  # (tenant_id, device_id, category)
 
@@ -179,7 +188,12 @@ class FleetAlertEvaluator:
                     "hashrate_drop",
                     "WARN",
                     f"{name}: hashrate {pct:.0f}% abaixo do esperado",
-                    {**base, "metric": "hashrate_hs", "value": hashrate, "expected": expected},
+                    {
+                        **base,
+                        "metric": "hashrate_hs",
+                        "value": hashrate,
+                        "expected": expected,
+                    },
                 )
         accepted = _num(tel.get("shares_accepted"))
         rejected = _num(tel.get("shares_rejected"))

@@ -6329,6 +6329,7 @@ def api_opportunities():
         )
         for opp in opportunities
     ]
+
     def _score_key(opp):
         score = (opp.get("metrics") or {}).get("score")
         if isinstance(score, (int, float)) and score == score:

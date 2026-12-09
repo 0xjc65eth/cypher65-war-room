@@ -907,7 +907,7 @@ def device_chart_data(device_id: str, tenant_id: str = ""):
 def _device_issues(device: dict, status: str, tel: dict) -> list:
     """Active issues shared by the per-device health and the fleet summary.
     Temperature uses the same per-family limits as the fleet alerts."""
-    from core.alerts.fleet_alerts import THERMAL_LIMITS, fleet_family
+    from core.alerts.fleet_alerts import THERMAL_LIMITS, _first, fleet_family
 
     issues = []
     if status == "OFFLINE":
@@ -918,10 +918,10 @@ def _device_issues(device: dict, status: str, tel: dict) -> list:
         issues.append("telemetry_stale")
     if tel:
         limits = THERMAL_LIMITS[fleet_family(device)]
-        temp = tel.get("temperature")
-        if isinstance(temp, (int, float)) and not isinstance(temp, bool):
-            if temp > limits["temperature"][0]:
-                issues.append("high_temperature")
+        # Same aliases as the fleet thermal alert.
+        temp = _first(tel, "temperature", "temp_asic", "chip_temp")
+        if temp is not None and temp > limits["temperature"][0]:
+            issues.append("high_temperature")
         vr = tel.get("temp_vreg", tel.get("vr_temp"))
         if (
             "vr_temperature" in limits
@@ -931,7 +931,11 @@ def _device_issues(device: dict, status: str, tel: dict) -> list:
         ):
             issues.append("high_vr_temperature")
         hw_pct = tel.get("hw_error_pct")
-        if isinstance(hw_pct, (int, float)) and not isinstance(hw_pct, bool) and hw_pct >= 5:
+        if (
+            isinstance(hw_pct, (int, float))
+            and not isinstance(hw_pct, bool)
+            and hw_pct >= 5
+        ):
             issues.append("high_hw_error_rate")
         hr = _nonnegative_finite_int(tel.get("hashrate_hs"))
         if hr == 0 and status != "PAUSED":
@@ -941,7 +945,12 @@ def _device_issues(device: dict, status: str, tel: dict) -> list:
             from core.alerts.fleet_alerts import LOW_HASHRATE_RATIO
 
             expected = _nonnegative_finite_int(tel.get("expected_hashrate"))
-            if hr and expected and status != "PAUSED" and hr < LOW_HASHRATE_RATIO * expected:
+            if (
+                hr
+                and expected
+                and status != "PAUSED"
+                and hr < LOW_HASHRATE_RATIO * expected
+            ):
                 issues.append("low_hashrate")
     return issues
 
@@ -1117,7 +1126,9 @@ def _require_local_or_session(f):
         # Behind Render's proxy every visitor is loopback: proxied or cloud
         # traffic is never "local", whatever remote_addr says.
         is_local = is_local_operator() or (
-            remote == request.host.split(":")[0] and not proxied and not is_cloud_deploy()
+            remote == request.host.split(":")[0]
+            and not proxied
+            and not is_cloud_deploy()
         )
 
         # Open self-host mode is deliberately local-only. A raw arbitrary

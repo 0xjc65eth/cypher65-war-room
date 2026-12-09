@@ -267,7 +267,9 @@ def api_admin_metrics():
     conn = get_db()
     try:
         try:
-            errors_24h = _error_tracker.fetch_error_rate(conn, hours=24, limit=1).get("total")
+            errors_24h = _error_tracker.fetch_error_rate(conn, hours=24, limit=1).get(
+                "total"
+            )
         except Exception:  # table missing on a fresh DB → unknown, not zero
             errors_24h = None
         try:

@@ -67,7 +67,9 @@ def _tenant_active_alerts(tenant_id: str, limit: int = 12) -> list:
         conn.close()
         return [dict(r) for r in rows]
     except Exception as e:
-        logging.getLogger(__name__).warning("[snapshot] tenant alerts read failed: %s", e)
+        logging.getLogger(__name__).warning(
+            "[snapshot] tenant alerts read failed: %s", e
+        )
         return []
 
 

@@ -23,6 +23,7 @@ def _access_expiry(access_token: str) -> int:
     payload = verify_token(access_token, expected_type="access") or {}
     return int(payload.get("exp") or 0)
 
+
 log = logging.getLogger("cypher65.auth")
 security_log = logging.getLogger("cypher65.security")
 

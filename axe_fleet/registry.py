@@ -14,6 +14,7 @@ Usage:
 import json
 import logging
 import re
+import sqlite3
 import time
 import threading
 import uuid
@@ -366,6 +367,17 @@ class DeviceRegistry:
                 "DELETE FROM axe_telemetry_quarantine WHERE device_id=? AND tenant_id=?",
                 (device_id, tenant_id),
             )
+            if deleted:
+                # A removed device is never evaluated again, so its fleet
+                # alerts would otherwise stay active forever.
+                try:
+                    c.execute(
+                        "UPDATE alerts SET active=0 WHERE active=1 AND alert_type='fleet' "
+                        "AND device_id=? AND tenant_id=?",
+                        (device_id, tenant_id),
+                    )
+                except sqlite3.OperationalError:
+                    pass  # registry-only DB (no alerts table)
             conn.commit()
             return deleted
         except Exception:

@@ -139,7 +139,9 @@ def can_add_worker(tenant_id: str = "") -> bool:
 PLAN_BLOCK_WINDOW_S = 86400
 
 
-def count_plan_blocked_devices(tenant_id: str = "", window_s: int = PLAN_BLOCK_WINDOW_S) -> Optional[int]:
+def count_plan_blocked_devices(
+    tenant_id: str = "", window_s: int = PLAN_BLOCK_WINDOW_S
+) -> Optional[int]:
     """Distinct devices the agent tried to register but the plan refused,
     within the last ``window_s`` seconds (from the audit log).
 
