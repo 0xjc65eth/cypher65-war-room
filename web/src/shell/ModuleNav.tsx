@@ -4,6 +4,8 @@ import { ModuleIcon } from './icons';
 
 export interface NavBadge {
   count: number;
+  /** Texto visível quando difere da contagem (ex.: "200+" no teto da consulta). */
+  display?: string;
   /** Texto lido pelo leitor de tela, ex.: "3 alertas ativos". */
   label: string;
   tone: 'warn' | 'down';
@@ -33,7 +35,7 @@ export function ModuleNav({ scopeLabel, badges = {} }: { scopeLabel?: string; ba
                     {m.label}
                     {badges[m.id] && badges[m.id].count > 0 ? (
                       <span className={`modnav__badge modnav__badge--${badges[m.id].tone}`}>
-                        <span aria-hidden="true">{badges[m.id].count}</span>
+                        <span aria-hidden="true">{badges[m.id].display ?? badges[m.id].count}</span>
                         <span className="sr-only">{badges[m.id].label}</span>
                       </span>
                     ) : null}

@@ -11,6 +11,11 @@ vi.mock('../api/fleet', async (importOriginal) => {
   const idle = { data: undefined, isError: false, error: null, dataUpdatedAt: 0 };
   return { ...real, useFleetHealth: vi.fn(() => idle), useActiveAlerts: vi.fn(() => idle) };
 });
+vi.mock('../alerts/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../alerts/api')>();
+  const idle = { data: undefined, isError: false, error: null, dataUpdatedAt: 0 };
+  return { ...real, useAlertList: vi.fn(() => idle) };
+});
 const navRenders = vi.hoisted(() => ({ count: 0 }));
 vi.mock('./ModuleNav', () => ({
   ModuleNav: () => {
@@ -41,7 +46,7 @@ describe('Shell clock', () => {
     };
     vi.mocked(useSnapshot).mockReturnValue(result);
     render(
-      <MemoryRouter basename="/v3" initialEntries={['/v3/alertas']}>
+      <MemoryRouter basename="/v3" initialEntries={['/v3/painel/estado']}>
         <AppRoutes />
       </MemoryRouter>,
     );

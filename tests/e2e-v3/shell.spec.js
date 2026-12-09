@@ -124,8 +124,7 @@ test.describe('desktop', { tag: '@desktop' }, () => {
   test('axe: casca sem violações serious/critical (ao vivo, velho, sem conexão, ⌘K)', async ({ page, net }) => {
     await page.goto('/v3/painel');
     await expect(banner(page).getByText('ao vivo')).toBeVisible();
-    // CSP conferida antes do axe: o preload de CSSOM do axe tenta buscar a folha
-    // do Google Fonts por XHR, e connect-src 'self' bloqueia isso (é o axe, não a casca).
+    // CSP conferida antes do axe (o csp-guard também confere o teste inteiro no teardown).
     expect(await cspViolations(page)).toEqual([]);
     expect(await seriousAxeViolations(page), 'ao vivo').toEqual([]);
 

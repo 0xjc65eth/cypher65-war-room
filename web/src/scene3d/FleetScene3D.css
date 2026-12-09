@@ -1,0 +1,62 @@
+/* Vista 3D (chunk lazy). Adendo 3D: painéis opacos atrás de todo texto, sem
+   blur, sem sombra, sem brilho. Nenhum texto desenhado direto sobre a cena. */
+
+.s3d { position: relative; display: flex; flex-direction: column; gap: 0; }
+.s3d__stage {
+  position: relative; height: clamp(320px, 56vh, 640px); min-height: 320px;
+  background: var(--scene-bg, #0a0b0d); border: 1px solid var(--border-strong);
+  touch-action: none; overflow: hidden;
+}
+.s3d__stage:focus-visible { outline: 2px solid var(--scene-focus, #f7931a); outline-offset: -2px; }
+.s3d__stage canvas { display: block; }
+
+.s3d__tip {
+  position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3;
+  padding: 3px 7px; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text);
+  background: var(--scene-overlay-bg, #0f1113); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.s3d__tools { position: absolute; right: 10px; top: 10px; z-index: 4; display: flex; gap: 6px; }
+.s3d__btn {
+  min-height: 32px; padding: 4px 10px; font: inherit; font-size: 0.8125rem; color: var(--text);
+  background: var(--scene-overlay-bg, #0f1113); border: 1px solid var(--border-strong); border-radius: var(--radius); cursor: pointer;
+}
+.s3d__btn:hover { border-color: var(--text-muted); }
+.s3d__btn:focus-visible { outline: 2px solid var(--scene-focus, #f7931a); outline-offset: 1px; }
+
+.s3d__detail {
+  position: absolute; right: 10px; top: 52px; z-index: 4; width: min(280px, calc(100% - 20px));
+  padding: 10px 12px; background: var(--scene-overlay-bg, #0f1113);
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+}
+.s3d__name { margin: 0; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-family: var(--font-mono); font-size: 0.875rem; font-weight: 600; color: var(--text); }
+.s3d__meta { margin: 2px 0 6px; font-size: 0.75rem; color: var(--text-muted); }
+.s3d__issues { margin: 0 0 6px; font-size: 0.75rem; color: var(--amber); }
+.s3d__rows { margin: 0; display: grid; gap: 2px; }
+.s3d__row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 2px 0; border-top: 1px solid var(--border); }
+.s3d__row dd { margin: 0; font-size: 0.8125rem; color: var(--text); }
+.s3d__none { color: var(--text-muted); font-size: 0.6875rem; }
+.s3d__note { margin: 6px 0 0; font-family: var(--font-mono); font-size: 0.6875rem; color: var(--text-muted); }
+.s3d__note--warn { color: var(--amber); }
+
+.s3d__foot {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 0 0;
+  font-family: var(--font-mono); font-size: 0.6875rem; color: var(--text-muted);
+}
+.s3d__foot-text { flex-basis: 100%; }
+.s3d__foot-text--warn { color: var(--amber); }
+/* Enlace perdido / quadro velho: aviso opaco sobre a cena, sempre em texto. */
+.s3d__signal {
+  /* Fora do canvas (como o selo de demonstração): a idade muda a cada segundo e não pode
+     parecer movimento da cena congelada. */
+  margin: 0 0 6px; padding: 3px 8px;
+  font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; color: var(--amber);
+  background: var(--scene-overlay-bg, #0f1113); border: 1px solid var(--amber); border-radius: var(--radius);
+}
+
+@media (max-width: 640px) {
+  .s3d__stage { height: 300px; min-height: 300px; }
+  /* No celular o resumo sai de cima da cena e vai para baixo dela. */
+  .s3d__detail { position: static; width: auto; margin-top: 8px; }
+}

@@ -22,6 +22,10 @@ import pytest
 from app import app, latest_snapshot
 from services.snapshot_enrichment import enrich_snapshot
 
+# /api/snapshot enriquece com ofertas de hashrate (Braiins/NiceHash/MRR) via HTTP síncrono:
+# sem este stub o teste faria chamadas externas reais.
+pytestmark = pytest.mark.usefixtures("no_market_network")
+
 
 class TestMigratedDashboardRoutes:
     @pytest.fixture

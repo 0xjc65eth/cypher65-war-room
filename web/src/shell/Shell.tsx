@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { useActiveAlerts, useFleetHealth } from '../api/fleet';
+import { useFleetHealth } from '../api/fleet';
+import { ALERTS_LIMIT, useAlertList } from '../alerts/api';
 import { useSnapshot } from '../api/useSnapshot';
 import { countStates } from '../mission/model';
 import { SectionView } from '../modules/sections';
@@ -68,10 +69,20 @@ export function Shell() {
   // Mesma query do MissionControl (react-query deduplica): a faixa compara máquinas com a pool.
   const fleet = useFleetHealth();
   const machines = useMachines();
-  const alerts = useActiveAlerts();
+  // Mesma consulta da página Alertas (limit=ALERTS_LIMIT, cache compartilhado).
+  // No teto, a contagem é um piso: "200+", nunca um total inventado.
+  const alerts = useAlertList();
   const badges: Record<string, NavBadge> = {};
   const alertCount = alerts.data?.alerts?.length ?? 0;
-  if (alertCount > 0) badges.alertas = { count: alertCount, label: `${alertCount} alertas ativos`, tone: 'down' };
+  if (alertCount > 0) {
+    const atCap = alertCount >= ALERTS_LIMIT;
+    badges.alertas = {
+      count: alertCount,
+      display: atCap ? `${ALERTS_LIMIT}+` : undefined,
+      label: atCap ? `${ALERTS_LIMIT} ou mais alertas ativos` : `${alertCount} alertas ativos`,
+      tone: 'down',
+    };
+  }
   if (fleet.data) {
     const c = countStates(fleet.data.device_health ?? []);
     const attention = c.warn + c.down;

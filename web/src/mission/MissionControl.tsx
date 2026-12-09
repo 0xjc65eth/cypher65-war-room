@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useState, type KeyboardEvent } from 'react';
 import {
   useActiveAlerts,
   useDeviceChart,
@@ -8,7 +8,8 @@ import {
   type FleetStats,
 } from '../api/fleet';
 import { ApiError } from '../api/client';
-import { formatAge } from '../telemetry/freshness';
+import { STALE_AFTER_SEC, formatAge } from '../telemetry/freshness';
+import { ALERTS_LIMIT, useAlertList } from '../alerts/api';
 import { formatHashrate, formatNumber, toFiniteNumber, toUnixSeconds } from '../ui/format';
 import { Reading } from '../ui/Reading';
 import {
@@ -27,17 +28,66 @@ import {
   type DeviceState,
 } from './model';
 import { Trace } from './Trace';
+import { SceneBoundary } from '../scene3d/SceneBoundary';
+import { demoFleet } from '../scene3d/demo';
+import { hasWebGL } from '../scene3d/webgl';
+import type { AgentPresence, SceneDevice } from '../scene3d/layout';
 import './MissionControl.css';
 
+// three.js só baixa quando alguém escolhe 3D: o caminho 2D não ganha nenhum KB.
+const FleetScene3D = lazy(() => import('../scene3d/FleetScene3D'));
+
 const TABLE_LIMIT = 25;
+const LABELED_MATRIX_MAX = 12;
+export const VIEW_KEY = 'v3.mc.view';
+
+type View = '2d' | '3d';
+
+function readView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === '3d' ? '3d' : '2d';
+  } catch {
+    return '2d';
+  }
+}
+
+function demoRequested(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get('demo') === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Padrão 2D; a escolha fica no localStorage. 3D só se houver WebGL e a cena não tiver falhado. */
+function useView() {
+  const [view, setViewState] = useState<View>(readView);
+  const [failure, setFailure] = useState<string | null>(null);
+  const setView = useCallback((v: View) => {
+    setViewState(v);
+    if (v === '3d') setFailure(null);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* modo privado: a escolha vale só nesta visita */
+    }
+  }, []);
+  const webgl = useMemo(() => (view === '3d' ? hasWebGL() : true), [view]);
+  const notice =
+    view !== '3d'
+      ? null
+      : !webgl
+        ? 'WebGL indisponível neste navegador: mostrando a vista 2D.'
+        : failure
+          ? `Vista 3D falhou (${failure}): mostrando a vista 2D.`
+          : null;
+  return { view, setView, webgl, show3d: view === '3d' && webgl && !failure, notice, fail: setFailure };
+}
 
 const MOVE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
 
-/**
- * Setas movem o foco entre as células (uma só parada de Tab para a matriz
- * inteira: com 400 máquinas, Tab célula a célula é inviável).
- */
-function onMatrixKey(e: KeyboardEvent<HTMLDivElement>) {
+/** Setas percorrem os botões de máquina (matriz 2D e lista do 3D). */
+function onCellsKey(e: KeyboardEvent<HTMLDivElement>) {
   if (!MOVE_KEYS.has(e.key)) return;
   const cells = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button.mc-cell'));
   const at = cells.indexOf(document.activeElement as HTMLButtonElement);
@@ -50,7 +100,6 @@ function onMatrixKey(e: KeyboardEvent<HTMLDivElement>) {
   e.preventDefault();
   cells[next].focus();
 }
-const LABELED_MATRIX_MAX = 12;
 
 const num = (v: unknown, digits = 1): string | null => {
   const n = toFiniteNumber(v);
@@ -62,6 +111,10 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
   const alerts = useActiveAlerts();
   const [picked, setPicked] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const { setView, webgl, show3d, notice, fail } = useView();
+  const [demo, setDemo] = useState(demoRequested);
+  // Marcadores 3D: a lista de 200 do módulo de alertas (só leitura), buscada só com o 3D aberto.
+  const sceneAlerts = useAlertList(show3d && !demo);
 
   const devices = useMemo(() => sortBySeverity(health.data?.device_health ?? []), [health.data]);
   // Padrão: a máquina mais grave que tem histórico (uma que nunca reportou não tem traço para mostrar).
@@ -74,6 +127,9 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
     health.error instanceof ApiError && (health.error.status === 401 || health.error.status === 403);
   const lost = health.isError && !authFailed;
   const frameAgeSec = health.dataUpdatedAt ? Math.max(0, (nowMs - health.dataUpdatedAt) / 1000) : null;
+  // A cena só parece viva com quadro ao vivo: falha de busca ou quadro velho = última leitura.
+  const lastKnown = lost || (frameAgeSec != null && frameAgeSec > STALE_AFTER_SEC);
+  const sceneAlertList = sceneAlerts.data?.alerts;
 
   return (
     <div className="mc">
@@ -81,6 +137,14 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
         <span className="mc-signal__clock">
           <span className="mc-k">UTC</span> {utcClock(nowMs)}
         </span>
+        {demo ? (
+          // Na demonstração o enlace real não aparece sobre a cena fictícia.
+          <>
+            <span className="mc-signal__link mc-signal__link--demo">DEMONSTRAÇÃO</span>
+            <span className="mc-signal__meta">dados fictícios · nenhuma leitura real nesta tela</span>
+          </>
+        ) : (
+          <>
         <span className={`mc-signal__link mc-signal__link--${lost || authFailed ? 'down' : hasFrame ? 'ok' : 'wait'}`}>
           {authFailed ? 'SEM AUTORIZAÇÃO' : lost ? 'SINAL PERDIDO' : hasFrame ? 'SINAL ADQUIRIDO' : 'AGUARDANDO PRIMEIRO QUADRO'}
         </span>
@@ -95,23 +159,73 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
               ? 'sem quadro recebido'
               : 'consultando /api/axe-fleet/health'}
         </span>
+          </>
+        )}
       </header>
 
-      {authFailed ? (
+      {demo ? (
+        <DemoPanel nowMs={nowMs} onExit={() => setDemo(false)} />
+      ) : authFailed ? (
         <p className="mc-empty" role="alert">
           Sessão expirada ou ausente: entre de novo pelo <a href="/">painel atual</a> e volte a esta página.
         </p>
       ) : hasFrame ? (
         devices.length === 0 ? (
-          <p className="mc-empty">
-            Nenhuma máquina nesta conta. Instale o agente local na sua rede para que as máquinas apareçam aqui.
-          </p>
+          <div className="mc-empty">
+            <p className="mc-empty__text">
+              Nenhuma máquina nesta conta. Instale o agente local na sua rede para que as máquinas apareçam aqui.
+            </p>
+            <button type="button" className="mc-more" onClick={() => setDemo(true)}>
+              ver demonstração
+            </button>
+          </div>
         ) : (
           <>
             <FleetStrip devices={devices} nowMs={nowMs} lastKnown={lost} stats={health.data?.fleet_stats} />
             <div className="mc-grid">
               <div className="mc-col">
-                <Matrix devices={devices} selectedId={selected?.id ?? null} onPick={setPicked} />
+                <div className="mc-viewbar">
+                  {/* O alternador mostra a vista que está de fato na tela (sem WebGL fica no 2D). */}
+                  <ViewToggle view={show3d ? '3d' : '2d'} onChange={setView} disabled3d={!webgl} />
+                  {notice ? (
+                    <p className="mc-note mc-note--warn" role="status" data-testid="fleet-3d-fallback">
+                      {notice}
+                    </p>
+                  ) : null}
+                </div>
+                {show3d ? (
+                  <section className="mc-panel mc-panel--3d" aria-label="Vista 3D da frota">
+                    <h2 className="mc-h">Vista 3D da frota</h2>
+                    <SceneBoundary onFail={fail}>
+                      <Suspense fallback={<p className="mc-note">Carregando vista 3D…</p>}>
+                        <FleetScene3D
+                          devices={devices as SceneDevice[]}
+                          alerts={sceneAlertList}
+                          alertsUnavailable={sceneAlerts.isError}
+                          alertsTruncatedAt={(sceneAlertList?.length ?? 0) >= ALERTS_LIMIT ? ALERTS_LIMIT : null}
+                          signal={{ lastKnown, frameAge: formatAge(frameAgeSec) }}
+                          agent={(health.data as { agent?: AgentPresence } | undefined)?.agent ?? null}
+                          // Só a escolha explícita: a cena não voa sozinha quando o padrão muda
+                          // numa leitura, e Esc limpa de fato. O detalhe 2D segue o padrão.
+                          selectedId={picked}
+                          onSelect={setPicked}
+                          nowMs={nowMs}
+                          onFail={fail}
+                        />
+                      </Suspense>
+                    </SceneBoundary>
+                    <Matrix
+                      devices={devices}
+                      selectedId={selected?.id ?? null}
+                      onPick={setPicked}
+                      label="Máquinas (3D)"
+                      hint="setas percorrem, Enter seleciona e enquadra na cena"
+                      compact
+                    />
+                  </section>
+                ) : (
+                  <Matrix devices={devices} selectedId={selected?.id ?? null} onPick={setPicked} />
+                )}
                 <ChannelTable
                   devices={showAll ? devices : devices.slice(0, TABLE_LIMIT)}
                   total={devices.length}
@@ -131,6 +245,77 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
         )
       ) : null}
     </div>
+  );
+}
+
+function ViewToggle({ view, onChange, disabled3d = false }: { view: View; onChange: (v: View) => void; disabled3d?: boolean }) {
+  return (
+    <div className="mc-toggle" role="group" aria-label="Visualização">
+      {(['2d', '3d'] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          className="mc-toggle__btn"
+          aria-pressed={view === v}
+          data-testid={`mc-view-${v}`}
+          disabled={v === '3d' && disabled3d}
+          onClick={() => onChange(v)}
+        >
+          {v.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Demonstração: frota FICTÍCIA, com selo permanente, seleção própria e nunca
+ * misturada às máquinas reais (o corpo real some enquanto ela está aberta).
+ */
+function DemoPanel({ nowMs, onExit }: { nowMs: number; onExit: () => void }) {
+  const [fleet] = useState(() => demoFleet(Math.floor(nowMs / 1000)));
+  const [picked, setPicked] = useState<string | null>(null);
+  const webgl = useMemo(hasWebGL, []);
+  const [failure, setFailure] = useState<string | null>(null);
+  return (
+    <section className="mc-panel mc-demo" aria-label="Demonstração 3D">
+      <div className="mc-viewbar">
+        <p className="mc-demo__badge" data-testid="demo-badge">
+          DEMONSTRAÇÃO — dados fictícios
+        </p>
+        <button type="button" className="mc-more" onClick={onExit}>
+          sair da demonstração
+        </button>
+      </div>
+      {!webgl || failure ? (
+        <p className="mc-note mc-note--warn" role="status" data-testid="fleet-3d-fallback">
+          {!webgl ? 'WebGL indisponível neste navegador: a demonstração 3D precisa de WebGL.' : `Vista 3D falhou (${failure}).`}
+        </p>
+      ) : (
+        <SceneBoundary onFail={setFailure}>
+          <Suspense fallback={<p className="mc-note">Carregando vista 3D…</p>}>
+            <FleetScene3D
+              devices={fleet.devices}
+              agent={fleet.agent}
+              selectedId={picked}
+              onSelect={setPicked}
+              nowMs={nowMs}
+              demo
+              onFail={setFailure}
+            />
+          </Suspense>
+        </SceneBoundary>
+      )}
+      {/* Mesmo caminho de teclado / leitor de tela do modo real, só com máquinas fictícias. */}
+      <Matrix
+        devices={fleet.devices}
+        selectedId={picked}
+        onPick={setPicked}
+        label="Máquinas (demonstração)"
+        hint="fictícias · setas percorrem, Enter seleciona e enquadra na cena"
+        compact
+      />
+    </section>
   );
 }
 
@@ -177,21 +362,28 @@ function Matrix({
   devices,
   selectedId,
   onPick,
+  label = 'Matriz da frota',
+  hint = 'clique numa máquina para abrir os traços',
+  compact = false,
 }: {
   devices: DeviceHealth[];
   selectedId: string | null;
   onPick: (id: string) => void;
+  label?: string;
+  hint?: string;
+  /** Lista de teclado sob a cena 3D: sem legenda repetida. */
+  compact?: boolean;
 }) {
   const labeled = devices.length <= LABELED_MATRIX_MAX;
   const dense = devices.length > 120;
   return (
-    <section className="mc-panel" aria-label="Matriz da frota">
-      <h2 className="mc-h">Matriz da frota</h2>
+    <section className={compact ? 'mc-sublist' : 'mc-panel'} aria-label={label}>
+      <h2 className={compact ? 'mc-h mc-h--sub' : 'mc-h'}>{label}</h2>
       <div
         className={`mc-matrix${labeled ? ' mc-matrix--labeled' : ''}${dense ? ' mc-matrix--dense' : ''}`}
         role="group"
         aria-label="Máquinas: use as setas para percorrer e Enter para abrir os traços"
-        onKeyDown={onMatrixKey}
+        onKeyDown={onCellsKey}
       >
         {devices.map((d, i) => {
           const s = deviceState(d);
@@ -220,11 +412,15 @@ function Matrix({
         })}
       </div>
       <p className="mc-legend">
-        <span className="mc-legend__item mc-legend__item--ok">NOMINAL</span>
-        <span className="mc-legend__item mc-legend__item--warn">ATENÇÃO</span>
-        <span className="mc-legend__item mc-legend__item--down">OFFLINE</span>
-        <span className="mc-legend__item mc-legend__item--nodata">SEM DADOS</span>
-        <span className="mc-legend__hint">clique numa máquina, ou use as setas, para abrir os traços</span>
+        {compact ? null : (
+          <>
+            <span className="mc-legend__item mc-legend__item--ok">NOMINAL</span>
+            <span className="mc-legend__item mc-legend__item--warn">ATENÇÃO</span>
+            <span className="mc-legend__item mc-legend__item--down">OFFLINE</span>
+            <span className="mc-legend__item mc-legend__item--nodata">SEM DADOS</span>
+          </>
+        )}
+        <span className="mc-legend__hint">{hint}</span>
       </p>
     </section>
   );

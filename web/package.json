@@ -12,10 +12,12 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@react-three/fiber": "9.8.2",
     "@tanstack/react-query": "^5.108.6",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "react-router": "^7.18.7"
+    "react-router": "^7.18.7",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
@@ -24,6 +26,7 @@
     "@types/node": "^22.20.7",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^4.7.0",
     "jsdom": "^26.1.0",
     "typescript": "~6.0.3",

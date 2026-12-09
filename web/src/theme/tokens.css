@@ -28,3 +28,30 @@
   --font-sans: 'Space Grotesk', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
 }
+
+/* Vista 3D da frota (docs/superpowers/specs/2026-12-08-v3-3d-addendum.md).
+   Bloco separado de propósito: não altera nenhum token acima. Estados e seleção
+   apontam para os mesmos tokens do 2D; só os tons de material são literais.
+   Todos opacos (THREE.Color descarta alfa). Leitura no JS:
+   getComputedStyle(document.documentElement).getPropertyValue('--scene-ok').trim(),
+   com fallback hex no código porque o jsdom não carrega CSS. */
+:root {
+  --scene-bg: var(--surface-0);        /* #0a0b0d: fundo e névoa */
+  --scene-floor: var(--surface);       /* #0f1113 */
+  --scene-floor-line: #1b1f23;         /* = --border de hoje; literal porque --border pode virar rgba */
+  --scene-metal: #2b3035;              /* trilho e montante do rack */
+  --scene-chassis: #4a5056;            /* carcaça de alumínio da máquina */
+  --scene-heatsink: #8a9096;           /* dissipador escovado */
+  --scene-pcb: #17302a;                /* placa verde fosca, sem saturar */
+  --scene-fan: var(--surface-3);       /* #1c2024: pá plástica */
+  --scene-ok: var(--green);            /* #22c55e */
+  --scene-attention: var(--amber);     /* #f5a524 */
+  --scene-offline: var(--red);         /* #f43f5e */
+  --scene-nodata: var(--text-muted);   /* #8b9095: LED apagado, sem emissão */
+  --scene-link: var(--blue);           /* #4ea1ff: enlace máquina -> pool */
+  --scene-hover: var(--text-2);        /* #a7aaae */
+  --scene-select: var(--text);         /* #e9e7e2: igual ao contorno de seleção do 2D */
+  --scene-focus: var(--brand);         /* #f7931a: foco de teclado, igual ao :focus-visible */
+  --scene-demo: var(--violet);         /* #9b8cff: selo DEMO, fora das cores de estado */
+  --scene-overlay-bg: var(--surface);  /* #0f1113: painel opaco atrás de todo texto */
+}
