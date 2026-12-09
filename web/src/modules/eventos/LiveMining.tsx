@@ -82,7 +82,7 @@ function Worker({ r }: { r: WorkerRow }) {
         </div>
         <div>
           <dt>Ventoinha</dt>
-          <dd>{r.fan == null ? '—' : `${n0(r.fan)} rpm`}</dd>
+          <dd>{r.fanRpm != null ? `${n0(r.fanRpm)} rpm` : r.fanPct != null ? `${n0(r.fanPct)} %` : '—'}</dd>
         </div>
         <div>
           <dt>Última share</dt>
@@ -99,7 +99,7 @@ function Worker({ r }: { r: WorkerRow }) {
           </dd>
         </div>
         <div>
-          <dt>Rejeição</dt>
+          <dt>{r.rejectIsHw ? 'Erro HW' : 'Rejeição'}</dt>
           <dd>{r.rejectPct == null ? '—' : `${formatNumber(r.rejectPct, 1)} %`}</dd>
         </div>
         <div>
@@ -123,7 +123,7 @@ function Worker({ r }: { r: WorkerRow }) {
   );
 }
 
-/** /v3/eventos/live-mining — Fleet Command Center em leitura; comandos ficam no painel atual. */
+/** /v3/eventos/live-mining — Central da frota (Fleet Command Center) em leitura; comandos ficam no painel atual. */
 export function EventosLiveMining() {
   const nowMs = useNowMs();
   const nowSec = Math.floor(nowMs / 1000);
@@ -156,7 +156,7 @@ export function EventosLiveMining() {
       <section className="painel__band" aria-labelledby="ev-live-titulo">
         <div className="ev-head">
           <h2 className="painel__heading" id="ev-live-titulo">
-            Fleet Command Center
+            Central da frota
           </h2>
           <span className="ev-badge" data-tone={fleetState === 'ready' && !summary.error && rows.length ? 'ok' : 'mute'} role="status">
             {badge}

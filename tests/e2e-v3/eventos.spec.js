@@ -136,7 +136,7 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await page.goto('/v3/eventos/live-mining');
     await expect(page.getByText('Ainda no painel atual')).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: 'AO VIVO' })).toBeVisible();
-    const kpis = page.getByRole('region', { name: 'Fleet Command Center' });
+    const kpis = page.getByRole('region', { name: 'Central da frota' });
     await expect(kpis.locator('[data-key="hr"] .ev-cell__value')).toHaveText('1,20 TH/s');
     await expect(kpis.locator('[data-key="offline"] .ev-cell__value')).toHaveText('1');
     await expect(kpis.locator('[data-key="power"] .ev-cell__value')).toHaveText('0,02 kW');
@@ -149,6 +149,9 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(ok).toContainText('1,20 TH/s');
     await expect(ok).toContainText('980/0/20');
     await expect(ok).toContainText('92/100');
+    await expect(ok).toContainText('4.200 rpm');
+    const off = page.getByRole('article', { name: 'e2e-axe-off' });
+    await expect(off.locator('dt', { hasText: 'Saúde' }).locator('xpath=following-sibling::dd')).toHaveText('—');
     await expect(page.getByRole('link', { name: 'Fazer isso no painel atual' })).toHaveAttribute('href', '/#live-mining-panel');
     await expect(page.getByRole('button', { name: /restart|reiniciar/i })).toHaveCount(0);
     await expect(page.getByText('7.50 G')).toBeVisible();

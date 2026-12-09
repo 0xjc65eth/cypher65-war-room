@@ -7,8 +7,8 @@ const dev = (over: Partial<SummaryDevice>): SummaryDevice => ({ id: 'd', name: '
 
 describe('buildRows / buildKpis', () => {
   const devices: SummaryDevice[] = [
-    dev({ id: 'a', name: 'b-ok', _telemetry: { hashrate_hs: 1e12, temperature: 55, power_watts: 15, efficiency_jth: 15, shares_accepted: 90, shares_rejected: 10, best_diff: '4.5G' }, latency_ms: 10, _health: { score: 90 } }),
-    dev({ id: 'b', name: 'a-off', status: 'OFFLINE', _telemetry: { hashrate_hs: 0, temperature: 99, power_watts: 500, best_diff: '9G' }, advice: ['sem resposta há 10 min'] }),
+    dev({ id: 'a', name: 'b-ok', _telemetry: { hashrate_hs: 1e12, temperature: 55, power_watts: 15, efficiency_jth: 15, shares_accepted: 90, shares_rejected: 10, best_diff: '4.5G' }, latency_ms: 10, _health: { score: 90, label: 'healthy' } }),
+    dev({ id: 'b', name: 'a-off', status: 'OFFLINE', _telemetry: { hashrate_hs: 0, temperature: 99, power_watts: 500, best_diff: '9G' }, advice: ['sem resposta há 10 min'], _health: { score: 0, label: 'unknown' } }),
     dev({ id: 'c', name: 'c-warn', status: 'WARNING', _telemetry: { hashrate_hs: null, temperature: 75 } }),
   ];
   const rows = buildRows(devices, NOW);
@@ -28,6 +28,8 @@ describe('buildRows / buildKpis', () => {
     const ok = rows.find((r) => r.id === 'a')!;
     expect(ok.rejectPct).toBe(10);
     expect(rows.find((r) => r.id === 'c')!.hashrate).toBeNull();
+    expect(ok.health).toBe(90);
+    expect(rows.find((r) => r.id === 'b')!.health).toBeNull();
   });
 
   it('frota vazia: contagens 0 reais, médias "—"', () => {

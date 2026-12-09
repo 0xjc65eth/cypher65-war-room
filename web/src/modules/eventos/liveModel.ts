@@ -65,9 +65,12 @@ export interface WorkerRow {
   vrTemp: number | null;
   power: number | null;
   eff: number | null;
-  fan: number | null;
+  fanRpm: number | null;
+  fanPct: number | null;
   shares: { a: number | null; s: number | null; r: number | null };
   rejectPct: number | null;
+  /** true = taxa de erro de hardware do firmware (hw_error_pct), não rejeição da pool. */
+  rejectIsHw: boolean;
   lastShareAgeSec: number | null;
   latencyMs: number | null;
   health: number | null;
@@ -152,12 +155,15 @@ export function buildRows(devices: SummaryDevice[], nowSec: number): WorkerRow[]
       vrTemp: num(t.vr_temp),
       power: num(t.power_watts, 0),
       eff: num(t.efficiency_jth, 0),
-      fan: num(t.fan_rpm ?? t.fan_speed, 0),
+      fanRpm: num(t.fan_rpm, 0),
+      fanPct: num(t.fan_speed, 0),
       shares: { a, s, r },
       rejectPct: total > 0 ? (hw ?? ((r ?? 0) / total) * 100) : null,
+      rejectIsHw: total > 0 && hw != null,
       lastShareAgeSec: lastShareAge(t.last_share_ts, nowSec),
       latencyMs: num(d.latency_ms, 0),
-      health: isObj(d._health) ? num(d._health.score, 0) : null,
+      // Sem telemetria o backend manda score 0 e label 'unknown': ausência, não saúde 0.
+      health: isObj(d._health) && d._health.label !== 'unknown' && isObj(d._telemetry) ? num(d._health.score, 0) : null,
       bestDiff: parseDiff(t.best_diff),
       advice: Array.isArray(d.advice) ? d.advice.map(String) : [],
       hasCommands: Array.isArray(d.capabilities) && d.capabilities.length > 0,

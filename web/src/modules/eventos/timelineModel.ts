@@ -128,7 +128,9 @@ export function buildShares(snap: Snapshot | undefined, nowSec: number): SharesM
         ? 'nenhuma share nas últimas 24 h'
         : why,
   };
-  const rate = es ? toFiniteNumber(es.rolling_shares_per_hour, 0) : null;
+  // polling.py começa em 0.0 e só calcula com 2+ envios: 0 é marcador, não ritmo medido.
+  const rawRate = es ? toFiniteNumber(es.rolling_shares_per_hour, 0) : null;
+  const rate = rawRate != null && rawRate > 0 ? rawRate : null;
   return {
     absence,
     events,
@@ -145,7 +147,7 @@ export function buildShares(snap: Snapshot | undefined, nowSec: number): SharesM
         key: 'rate',
         label: 'Ritmo',
         value: rate != null ? rate.toFixed(1).replace('.', ',') : null,
-        detail: rate != null ? 'shares/h (janela móvel)' : es ? 'ritmo indisponível' : why,
+        detail: rate != null ? 'shares/h (janela móvel)' : es ? 'menos de 2 shares na janela' : why,
       },
     ],
   };

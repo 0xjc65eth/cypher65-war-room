@@ -39,6 +39,13 @@ describe('buildShares', () => {
     expect(badges).toEqual({ session: '3', best: '0', rate: '12,5' });
   });
 
+  it('ritmo 0.0 é o marcador inicial do backend: "—" com motivo', () => {
+    const m = buildShares(snap({ timeline_recent: [], event_stats: { rolling_shares_per_hour: 0 } }), NOW);
+    const rate = m.badges.find((c) => c.key === 'rate')!;
+    expect(rate.value).toBeNull();
+    expect(rate.detail).toBe('menos de 2 shares na janela');
+  });
+
   it('db_* valem como contagem real, inclusive 0', () => {
     const m = buildShares(snap({ timeline_recent: [], event_stats: { db_shares_last_hour: 0, db_shares_last_day: 9, db_best_diffs_last_day: 1 } }), NOW);
     expect(m.stats.map((c) => c.value)).toEqual([null, '0', '9', '1']);
