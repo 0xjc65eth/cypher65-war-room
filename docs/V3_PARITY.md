@@ -11,7 +11,7 @@ Uma linha por função do dashboard legado (`/`) e das páginas separadas; o sta
 - Linhas do `dashboard.html`: 64 (painel 49, modal 13, elemento 1, documentação 1; excluídas 12 seções de documentação)
 - Páginas separadas: 3
 - Specs E2E legados: 53
-- Rotas `/api`: 187
+- Rotas `/api`: 189
 
 ## Paridade por função
 
@@ -23,7 +23,7 @@ Uma linha por função do dashboard legado (`/`) e das páginas separadas; o sta
 | dashboard | painel | Cotações | `dashboard.html (seção sem id: .console-market-strip)` | — | — | — | falta |
 | dashboard | painel | .console-performance | `dashboard.html (seção sem id: .console-performance)` | — | — | — | falta |
 | dashboard | painel | Contexto da rede Bitcoin | `dashboard.html (seção sem id: .console-market-strip)` | — | — | — | falta |
-| dashboard, analysis | painel | operational-overview | `dashboard.html#operational-overview` | `/api/axe-fleet/health` | `auth.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`terminal-console.spec.js`<br>`webln.spec.js` | `painel/estado` | falta |
+| dashboard, analysis | painel | operational-overview | `dashboard.html#operational-overview` | `/api/axe-fleet/health` | `auth.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`terminal-console.spec.js`<br>`webln.spec.js` | `painel/estado` | testado |
 | analysis, fleet | painel | Worker fleet | `dashboard.html#section-fleet` | — | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`operational-evidence-states.spec.js`<br>`webln.spec.js` | `equipamentos/frota` | falta |
 | fleet | painel | raio-x | `dashboard.html#raio-x` | — | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`dashboard.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`operational-evidence-states.spec.js` | `equipamentos/raio-x` | falta |
 | analysis | painel | TELEMETRIA DO WORKER | `dashboard.html#hero-worker` | `/api/snapshot` | `comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js`<br>`webln.spec.js` | `analise/worker` | falta |
@@ -46,7 +46,7 @@ Uma linha por função do dashboard legado (`/`) e das páginas separadas; o sta
 | automations | painel | AUTOMAÇÕES / SIMULAÇÃO | `dashboard.html#ap-dryrun-panel` | — | `alert-center-tabs.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`auto-pilot-dryrun.spec.js`<br>`automations-arm.spec.js`<br>`dashboard.spec.js` | `automacoes/simulacao` | falta |
 | — | modal | 🛡 ARMAR AUTO-PILOT | `dashboard.html#ap-arm-modal` | `/api/auto-pilot/autonomous` | `automations-arm.spec.js` | — | falta |
 | — | modal | 🤖 LIGAR EXECUÇÃO AUTÔNOMA | `dashboard.html#ap-auto-modal` | `/api/auto-pilot/recommendations`<br>`/api/auto-pilot/recommendations/audit` | `auto-pilot-advisory.spec.js`<br>`operational-evidence-states.spec.js` | — | falta |
-| fleet | painel | DISPOSITIVOS / SHA-256 | `dashboard.html#axe-fleet-panel` | `/api/market/trend`<br>`/api/snapshot` | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | `equipamentos/dispositivos` | falta |
+| fleet | painel | DISPOSITIVOS / SHA-256 | `dashboard.html#axe-fleet-panel` | `/api/market/trend`<br>`/api/snapshot` | `agent-revoke.spec.js`<br>`auto-pilot-advisory.spec.js`<br>`braiins-detector.spec.js`<br>`comparison-evidence.spec.js`<br>`dashboard-kpi-cards.spec.js`<br>`dashboard-telemetry.spec.js`<br>`dashboard.spec.js`<br>`fleet-agentless-manual-add.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-metrics-pagination.spec.js`<br>`market-affiliate.spec.js`<br>`navigation-loading.spec.js`<br>`operational-evidence-states.spec.js`<br>`operational-overview.spec.js`<br>`pool-detection-panel.spec.js`<br>`probability-whatif.spec.js`<br>`session-evidence-validity.spec.js`<br>`snapshot-ordering.spec.js`<br>`terminal-console.spec.js`<br>`timezone-alert-order.spec.js`<br>`wallet-identity.spec.js` | `equipamentos/telemetria`<br>`equipamentos/dispositivos` | falta |
 | alerts | painel | EVENTOS / SHARES | `dashboard.html#events-panel` | — | — | `alertas/eventos` | falta |
 | analysis | painel | POOL / RANKING | `dashboard.html#leaderboard-panel` | — | `dashboard.spec.js`<br>`operational-evidence-states.spec.js`<br>`webln.spec.js` | `analise/ranking` | falta |
 | live | painel | SHARES / ATIVIDADE | `dashboard.html#timeline-panel` | — | `accessibility.spec.js`<br>`dashboard.spec.js`<br>`fleet-kpi-eligibility.spec.js`<br>`live-mining.spec.js`<br>`pause-resume-agent.spec.js`<br>`restart-agent.spec.js`<br>`terminal.spec.js` | `eventos/shares` | falta |
@@ -195,6 +195,7 @@ Rotas `/api` citadas em `static/src/*.js` em blocos que não referenciam nenhum 
 | `/api/solo-mining/network` | `39-terminal.js` | — |
 | `/api/support-config` | `37-wallet-support.js` | wallet |
 | `/api/tailscale` | `49-axe-fleet.js` | fleet |
+| `/api/tenant/status` | `48-fleet-cc.js` | fleet |
 | `/api/upgrade/checkout` | `38-billing-auth.js` | — |
 | `/api/upgrade/status` | `38-billing-auth.js` | — |
 | `/api/upgrade/webln/confirm` | `38-billing-auth.js` | — |
@@ -387,6 +388,8 @@ Auditoria de timestamps (spec §8): `a auditar` até alguém verificar se a resp
 | `/api/tailscale` | a auditar |
 | `/api/tax/export` | a auditar |
 | `/api/tenant/status` | a auditar |
+| `/api/thermal-timeline` | a auditar |
+| `/api/thermal-timeline/devices` | a auditar |
 | `/api/upgrade/checkout` | a auditar |
 | `/api/upgrade/status/<invoice_id>` | a auditar |
 | `/api/upgrade/webln/confirm` | a auditar |

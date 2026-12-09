@@ -57,7 +57,12 @@ KIND_ORDER = ("painel", "modal", "elemento", "documentação")
 # - operation-console segue "falta": a fase 2, fatia 1 migrou só a visão pela
 #   pool (/v3/painel/console, tests/e2e-v3/painel.spec.js); telemetria local,
 #   histórico por equipamento, filtro e avisos continuam só no legado.
-V3_STATUS: dict[str, str] = {}
+V3_STATUS: dict[str, str] = {
+    # Paridade de leitura completa, com teste unitário e E2E. Seções que só
+    # migraram parte (console sem telemetria local; alertas sem reconhecer)
+    # ficam fora até a paridade toda.
+    "operational-overview": "testado",
+}
 
 _VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
 _API_RE = re.compile(r"/api/[A-Za-z0-9_\-./]*[A-Za-z0-9_\-]")
