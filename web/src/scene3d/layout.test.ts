@@ -127,34 +127,31 @@ describe('pool links exist only where the data has them', () => {
     expect(poolHost(null)).toBeNull();
   });
 
-  it('prefers device.pool, honours pool: null, falls back to telemetry.pool_url', () => {
+  it('uses device.pool only; null or absent pool means no link', () => {
     expect(devicePool(dev('a', { pool: { provider_id: 'ckpool', label: 'CKPool Solo', host: 'solo.ckpool.org' } }))).toEqual({
       key: 'ckpool',
       label: 'CKPool Solo',
     });
-    expect(devicePool(dev('b', { pool: { provider_id: 'unknown', label: 'x.local', host: 'x.local' } }))).toEqual({
+    expect(devicePool(dev('b', { pool: { provider_id: 'unknown', label: 'x.local', host: 'x.local:3333' } }))).toEqual({
       key: 'x.local',
       label: 'x.local',
     });
     expect(devicePool(dev('c', { pool: null }, { pool_url: 'solo.ckpool.org' }))).toBeNull();
-    expect(devicePool(dev('d', {}, { pool_url: 'stratum+tcp://solo.ckpool.org:3333' }))).toEqual({
-      key: 'solo.ckpool.org',
-      label: 'solo.ckpool.org',
-    });
-    expect(devicePool(dev('e'))).toBeNull();
+    expect(devicePool(dev('d', {}, { pool_url: 'stratum+tcp://solo.ckpool.org:3333' }))).toBeNull();
   });
 
-  it('groups machines per pool and draws one link each; none without pool_url', () => {
+  it('groups machines per pool and draws one link each; none without pool', () => {
+    const ck = { provider_id: 'ckpool', label: 'CKPool Solo', host: 'solo.ckpool.org' };
     const l = layoutFleet([
-      dev('a', {}, { pool_url: 'stratum+tcp://solo.ckpool.org:3333' }),
-      dev('b', {}, { pool_url: 'solo.ckpool.org' }),
-      dev('c', { status: 'OFFLINE' }, { pool_url: 'public-pool.io:21496' }),
-      dev('d', {}, { pool_url: '' }),
+      dev('a', { pool: ck }),
+      dev('b', { pool: ck }),
+      dev('c', { status: 'OFFLINE', pool: { provider_id: 'unknown', label: 'public-pool.io', host: 'public-pool.io:21496' } }),
+      dev('d', { pool: null }),
       dev('e'),
     ]);
-    expect(l.pools.map((p) => [p.key, p.deviceIds])).toEqual([
-      ['public-pool.io', ['c']],
-      ['solo.ckpool.org', ['a', 'b']],
+    expect(l.pools.map((p) => [p.key, p.label, p.deviceIds])).toEqual([
+      ['ckpool', 'CKPool Solo', ['a', 'b']],
+      ['public-pool.io', 'public-pool.io', ['c']],
     ]);
     expect(l.poolLinks.map((k) => [k.deviceId, k.active])).toEqual([
       ['a', true],
@@ -168,8 +165,10 @@ describe('pool links exist only where the data has them', () => {
     const l = layoutFleet([dev('a', { agent_managed: true }), dev('b', { agent_managed: false })], { agent: { alive: true } });
     expect(l.agent).toMatchObject({ alive: true });
     expect(l.agentLinks.map((k) => k.deviceId)).toEqual(['a']);
+    // Agente morto: o nó aparece (LED de offline), mas nenhuma ligação é desenhada.
     const dead = layoutFleet([dev('a', { agent_managed: true })], { agent: { alive: false } });
-    expect(dead.agentLinks[0].active).toBe(false);
+    expect(dead.agent).toMatchObject({ alive: false });
+    expect(dead.agentLinks).toHaveLength(0);
   });
 });
 

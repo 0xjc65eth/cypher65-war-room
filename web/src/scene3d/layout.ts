@@ -25,7 +25,7 @@ export interface DevicePool {
 
 export interface SceneDevice extends DeviceHealth {
   telemetry?: SceneTelemetry | null;
-  /** null = a máquina não informou pool (sem enlace). Ausente = backend antigo: cai para telemetry.pool_url. */
+  /** null/ausente = a máquina não informou pool: sem enlace. */
   pool?: DevicePool | null;
   /** Só existe quando o backend passar a emitir; até lá não há ligação com o agente. */
   agent_managed?: boolean | null;
@@ -113,21 +113,17 @@ export function poolHost(url: unknown): string | null {
 
 /**
  * Pool de uma máquina: { key, label } ou null (sem enlace).
- * Com device.pool: chave = provider_id registrado, senão o host; rótulo = label.
- * Sem o campo (backend antigo): host normalizado de telemetry.pool_url.
+ * Só de device.pool não nulo (o backend o deriva de telemetry.pool_url pelo
+ * registro de provedores). Chave = provider_id registrado, senão o host.
  */
 export function devicePool(d: SceneDevice): { key: string; label: string } | null {
-  if (d.pool === null) return null;
-  if (d.pool && typeof d.pool === 'object') {
-    const host = poolHost(d.pool.host);
-    const pid = typeof d.pool.provider_id === 'string' ? d.pool.provider_id.trim() : '';
-    const key = pid && pid !== 'unknown' ? pid : host;
-    if (!key) return null;
-    const label = typeof d.pool.label === 'string' && d.pool.label.trim() ? d.pool.label.trim() : host ?? key;
-    return { key, label };
-  }
-  const host = poolHost(d.telemetry?.pool_url);
-  return host ? { key: host, label: host } : null;
+  if (!d.pool || typeof d.pool !== 'object') return null;
+  const host = poolHost(d.pool.host);
+  const pid = typeof d.pool.provider_id === 'string' ? d.pool.provider_id.trim() : '';
+  const key = pid && pid !== 'unknown' ? pid : host;
+  if (!key) return null;
+  const label = typeof d.pool.label === 'string' && d.pool.label.trim() ? d.pool.label.trim() : host ?? key;
+  return { key, label };
 }
 
 /** Alertas por máquina: só quando device_id é igual e não vazio. Nada de casar por nome na mensagem. */
@@ -302,7 +298,7 @@ export function layoutFleet(
   const halfD = (Math.max(...zs) - Math.min(...zs)) / 2 + RACK_DEPTH / 2;
   const topY = SHELF_Y0 + (Math.max(...racks.map((r) => r.shelves)) - 1) * SHELF_PITCH + 0.6;
 
-  // Pools: só os que aparecem em telemetry.pool_url, atrás e acima dos racks.
+  // Pools: só os que aparecem em device.pool, atrás e acima dos racks.
   const poolMap = new Map<string, string[]>();
   const poolLabel = new Map<string, string>();
   for (const u of units) {
@@ -328,17 +324,18 @@ export function layoutFleet(
     .filter((u) => u.pool)
     .map((u) => ({ deviceId: u.id, from: back(u), to: poolAt.get(u.pool!)!, active: live(u) }));
 
-  // Agente local: uma presença por conta; ligação só para quem o backend marca agent_managed === true.
+  // Agente local: uma presença por conta. O nó aparece se alguma máquina é agent_managed;
+  // as ligações só existem com o agente vivo (agent.alive === true).
   const managed = units.filter((u) => u.device.agent_managed === true);
   const agent = managed.length
     ? { position: [-halfW - 2.5, 0, halfD + 2] as Vec3, alive: opts.agent?.alive === true }
     : null;
-  const agentLinks: Link[] = agent
+  const agentLinks: Link[] = agent?.alive
     ? managed.map((u) => ({
         deviceId: u.id,
         from: [u.position[0], u.position[1] + 0.05, u.position[2] + UNIT_SIZE[2] / 2],
         to: [agent.position[0], 0.9, agent.position[2]],
-        active: agent.alive && live(u),
+        active: live(u),
       }))
     : [];
 
