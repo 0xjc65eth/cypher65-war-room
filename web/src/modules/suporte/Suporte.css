@@ -1,0 +1,20 @@
+/* Suporte: texto do apoio ao projeto na linguagem do Painel. */
+.suporte { max-width: 920px; }
+.suporte__part { padding-top: 14px; border-top: 1px solid var(--border); }
+.suporte__part:first-child { padding-top: 0; border-top: 0; }
+.suporte__title { margin: 0 0 8px; font-size: 1rem; font-weight: 600; color: var(--text); }
+.suporte__text { margin: 0 0 8px; font-size: 0.875rem; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
+.suporte__list { margin: 0 0 8px; padding-left: 18px; font-size: 0.875rem; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
+.suporte__list strong { color: var(--text); font-weight: 600; }
+.suporte__cta { margin: 10px 0 0; }
+.suporte__button {
+  display: inline-block; padding: 7px 14px; font: 600 0.8125rem var(--font-mono); letter-spacing: 0.04em;
+  color: var(--brand); text-decoration: none; border: 1px solid currentColor; border-radius: var(--radius);
+}
+.suporte__button:hover, .suporte__button:focus-visible { color: var(--text); }
+.suporte__manifesto {
+  margin: 0; padding: 8px 14px; border-left: 2px solid var(--brand); background: var(--surface);
+  font-size: 0.8125rem; line-height: 1.7; color: var(--text-2); overflow-wrap: anywhere;
+}
+.suporte__manifesto p { margin: 0 0 8px; }
+.suporte__sign { font-family: var(--font-mono); color: var(--text-muted); }
