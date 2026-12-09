@@ -24,6 +24,13 @@ function pythonBin() {
   return 'python3';
 }
 
+/** Chromium flags for the @webgl project (see the project comment below). */
+function webglArgs() {
+  if (process.env.V3_WEBGL_ARGS != null) return process.env.V3_WEBGL_ARGS.split(' ').filter(Boolean);
+  if (process.platform === 'darwin') return ['--use-angle=metal', '--ignore-gpu-blocklist'];
+  return ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+}
+
 export default defineConfig({
   testDir: './tests/e2e-v3',
   outputDir: 'test-results-v3',
@@ -63,14 +70,14 @@ export default defineConfig({
       use: { browserName: 'chromium', viewport: { width: 375, height: 812 } },
     },
     {
-      // 3D fleet view (tests/e2e-v3/telemetry-3d.spec.js): headless WebGL via SwiftShader,
-      // only for @webgl specs so the other projects keep the default GPU flags.
+      // 3D fleet view (tests/e2e-v3/telemetry-3d.spec.js), only for @webgl specs so the
+      // other projects keep the default GPU flags. macOS: real GPU through ANGLE/Metal.
+      // Elsewhere: SwiftShader (software). Measured 2026-12-09: SwiftShader starves
+      // requestAnimationFrame with the 3D scene (<1 frame/s), so Playwright's "stable"
+      // checks time out there; Metal runs at 60 fps. Override with V3_WEBGL_ARGS.
       name: 'chromium-webgl',
       grep: /@webgl/,
-      use: {
-        browserName: 'chromium',
-        launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
-      },
+      use: { browserName: 'chromium', launchOptions: { args: webglArgs() } },
     },
   ],
 });

@@ -2,7 +2,8 @@
  * CYPHER65 War Room — E2E for the 3D fleet view at /v3/equipamentos/telemetria.
  *
  * Runs ONLY in the `chromium-webgl` project (playwright.v3.config.js, tag
- * @webgl): headless Chromium with SwiftShader so WebGL works without a GPU.
+ * @webgl): headless Chromium with WebGL — ANGLE/Metal on macOS, SwiftShader elsewhere
+ * (SwiftShader currently starves rAF with this scene; see the project comment).
  * Served by the poller-free Flask server, so the real strict /v3 CSP applies
  * (Vite dev/preview do not send it). Every request is intercepted:
  * /api/snapshot, /api/axe-fleet/health, /api/axe-fleet/devices/<id>/chart-data
@@ -25,8 +26,9 @@
  *               DeviceDetail region "Máquina <name>" stays visible alongside
  *   fallback    role=status testid fleet-3d-fallback, "WebGL indisponível"
  *               (chunk/context failure: "Vista 3D falhou")
- *   demo        ?demo=1 → [data-testid=demo-badge] "DEMONSTRAÇÃO — dados fictícios";
- *               demo REPLACES the fleet (names start "demo-"); exit button
+ *   demo        ?demo=1 → [data-testid=demo-badge] "DEMONSTRAÇÃO — dados fictícios"
+ *               (one badge, above the canvas); demo REPLACES the fleet body with its
+ *               own 3D panel (no 2D|3D toggle); ids/names start "demo-"; exit button
  *               "sair da demonstração"
  *
  * The 2D tests (first describe) pass on the current base. The 3D group is EXPECTED TO FAIL
@@ -251,7 +253,7 @@ async function expectOverlayValues(page, d) {
 // 2D (current base): must PASS now. Guards the default view and the fixtures.
 // ===========================================================================
 test.describe('telemetria 2D (base atual)', { tag: '@webgl' }, () => {
-  test('ambiente: WebGL disponível no projeto chromium-webgl (SwiftShader) sob a CSP /v3', async ({ page }) => {
+  test('ambiente: WebGL disponível no projeto chromium-webgl sob a CSP /v3', async ({ page }) => {
     await openTelemetry(page);
     const gl = await page.evaluate(() => {
       const c = document.createElement('canvas');
@@ -399,17 +401,20 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
   test('?demo=1: selo DEMONSTRAÇÃO persistente, frota real nunca misturada, saída explícita', async ({ page }) => {
     await page.goto(`${ROUTE}?demo=1`);
     const badge = page.getByTestId('demo-badge');
+    await expect(badge).toHaveCount(1);
     await expect(badge).toHaveText(/DEMONSTRAÇÃO — dados fictícios/);
-    const realNames = HEALTH.device_health.map((d) => d.name);
-    const assertNoRealDevices = async () => {
-      for (const name of realNames) await expect(page.getByText(name)).toHaveCount(0); // inclui o alerta real no registro
-      await expect(page.getByRole('button', { name: /^demo-/ }).first()).toBeAttached();
-    };
-    await assertNoRealDevices();
-    await switchTo3d(page);
-    await expect(badge).toBeVisible();
-    await assertNoRealDevices();
-    await viewBtn(page, '2D').click();
+    await expect(fleet3d(page)).toHaveAttribute('data-ready', 'true', { timeout: 20000 });
+
+    // nenhuma máquina nem alerta reais na demonstração (o alerta real cita HOT.name)
+    for (const d of HEALTH.device_health) await expect(page.getByText(d.name)).toHaveCount(0);
+    const picks = JSON.parse((await fleet3d(page).getAttribute('data-picks')) || '[]');
+    expect(picks.length).toBeGreaterThan(0);
+    expect(picks.filter((p) => !String(p.id).startsWith('demo-'))).toEqual([]);
+    // máquinas fictícias também alcançáveis por teclado/leitor de tela (mesmo contrato da vista 3D real)
+    await expect(page.getByRole('button', { name: /^demo-/ }).first()).toBeAttached();
+
+    // selo persiste após interagir com a cena
+    await fleet3d(page).locator('canvas').click({ position: { x: picks[0].x, y: picks[0].y } });
     await expect(badge).toBeVisible();
 
     await page.getByRole('button', { name: 'sair da demonstração' }).click();
