@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hasWebGL, prefersReducedMotion, resetWebGLCache } from './webgl';
+import { hasWebGL, isSoftwareRenderer, prefersReducedMotion, resetWebGLCache } from './webgl';
 
 afterEach(() => {
   resetWebGLCache();
@@ -20,6 +20,19 @@ describe('hasWebGL', () => {
     );
     expect(hasWebGL()).toBe(true);
     expect(lose).toHaveBeenCalled();
+  });
+
+  it('flags software renderers (SwiftShader) for the light mode, not real GPUs', () => {
+    const ctx = (name: string) =>
+      ({
+        getExtension: (e: string) => (e === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 37446 } : { loseContext() {} }),
+        getParameter: () => name,
+      }) as never;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)'));
+    expect(isSoftwareRenderer()).toBe(true);
+    resetWebGLCache();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx('ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)'));
+    expect(isSoftwareRenderer()).toBe(false);
   });
 
   it('is false when getContext throws', () => {

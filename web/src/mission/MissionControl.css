@@ -142,6 +142,7 @@
 }
 .mc-toggle__btn + .mc-toggle__btn { border-left: 1px solid var(--border-strong); }
 .mc-toggle__btn[aria-pressed='true'] { color: var(--bg); background: var(--text); }
+.mc-toggle__btn:disabled { cursor: not-allowed; opacity: 0.45; }
 .mc-toggle__btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .mc-panel--3d { border-top: 0; }
 .mc-sublist { margin-top: 10px; }

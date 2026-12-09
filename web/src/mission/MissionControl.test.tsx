@@ -256,6 +256,10 @@ describe('MissionControl 2D | 3D', () => {
     const notice = await screen.findByTestId('fleet-3d-fallback');
     expect(notice).toHaveAttribute('role', 'status');
     expect(notice).toHaveTextContent('WebGL indisponível');
+    // The toggle tells the truth: 2D is what is on screen, and 3D cannot be chosen.
+    expect(screen.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '3D' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '3D' })).toBeDisabled();
     expect(screen.getByRole('region', { name: 'Matriz da frota' })).toBeInTheDocument();
     expect(screen.queryByTestId('fleet-3d')).toBeNull();
   });
@@ -280,6 +284,11 @@ describe('MissionControl 2D | 3D', () => {
     await screen.findByTestId('fleet-3d');
     expect(scene.last?.demo).toBe(true);
     expect(scene.last?.devices.every((x) => x.id.startsWith('demo-'))).toBe(true);
+    // Keyboard / screen-reader path for the fictitious machines too.
+    const demoList = screen.getByRole('region', { name: 'Máquinas (demonstração)' });
+    expect(within(demoList).getByRole('button', { name: /^demo-01: NOMINAL$/ })).toBeInTheDocument();
+    fireEvent.click(within(demoList).getByRole('button', { name: /^demo-04: ATENÇÃO/ }));
+    expect(screen.getByTestId('fleet-3d')).toHaveAttribute('data-selected', 'demo-04');
     await screen.findByText('SINAL ADQUIRIDO');
     expect(screen.queryByText(/casa-1/)).toBeNull();
     expect(screen.queryByRole('region', { name: 'Registro de eventos' })).toBeNull();

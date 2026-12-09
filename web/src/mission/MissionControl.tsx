@@ -80,7 +80,7 @@ function useView() {
         : failure
           ? `Vista 3D falhou (${failure}): mostrando a vista 2D.`
           : null;
-  return { view, setView, show3d: view === '3d' && webgl && !failure, notice, fail: setFailure };
+  return { view, setView, webgl, show3d: view === '3d' && webgl && !failure, notice, fail: setFailure };
 }
 
 const MOVE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
@@ -110,7 +110,7 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
   const alerts = useActiveAlerts();
   const [picked, setPicked] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const { view, setView, show3d, notice, fail } = useView();
+  const { setView, webgl, show3d, notice, fail } = useView();
   const [demo, setDemo] = useState(demoRequested);
 
   const devices = useMemo(() => sortBySeverity(health.data?.device_health ?? []), [health.data]);
@@ -169,7 +169,8 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
             <div className="mc-grid">
               <div className="mc-col">
                 <div className="mc-viewbar">
-                  <ViewToggle view={view} onChange={setView} />
+                  {/* O alternador mostra a vista que está de fato na tela (sem WebGL fica no 2D). */}
+                  <ViewToggle view={show3d ? '3d' : '2d'} onChange={setView} disabled3d={!webgl} />
                   {notice ? (
                     <p className="mc-note mc-note--warn" role="status" data-testid="fleet-3d-fallback">
                       {notice}
@@ -228,7 +229,7 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
   );
 }
 
-function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+function ViewToggle({ view, onChange, disabled3d = false }: { view: View; onChange: (v: View) => void; disabled3d?: boolean }) {
   return (
     <div className="mc-toggle" role="group" aria-label="Visualização">
       {(['2d', '3d'] as const).map((v) => (
@@ -238,6 +239,7 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
           className="mc-toggle__btn"
           aria-pressed={view === v}
           data-testid={`mc-view-${v}`}
+          disabled={v === '3d' && disabled3d}
           onClick={() => onChange(v)}
         >
           {v.toUpperCase()}
@@ -285,6 +287,15 @@ function DemoPanel({ nowMs, onExit }: { nowMs: number; onExit: () => void }) {
           </Suspense>
         </SceneBoundary>
       )}
+      {/* Mesmo caminho de teclado / leitor de tela do modo real, só com máquinas fictícias. */}
+      <Matrix
+        devices={fleet.devices}
+        selectedId={picked}
+        onPick={setPicked}
+        label="Máquinas (demonstração)"
+        hint="fictícias · setas percorrem, Enter seleciona e enquadra na cena"
+        compact
+      />
     </section>
   );
 }

@@ -28,7 +28,7 @@ import {
   type Vec3,
 } from './layout';
 import { U, buildParts, contactTexture, disposeParts, hatchTexture, type PartGeometries } from './parts';
-import { isLowPower, prefersReducedMotion } from './webgl';
+import { isLowPower, isSoftwareRenderer, prefersReducedMotion } from './webgl';
 import './FleetScene3D.css';
 
 export interface FleetScene3DProps {
@@ -119,7 +119,9 @@ export default function FleetScene3D({
   const layout = useMemo(() => layoutFleet(devices, { alerts, agent }), [devices, alerts, agent]);
   const reduced = useReducedMotion();
   const visible = usePageVisible();
-  const lowPower = useMemo(isLowPower, []);
+  // Renderizador por software (SwiftShader etc.): dpr 1, sem antialias, sem sombra, sem PMREM.
+  const software = useMemo(isSoftwareRenderer, []);
+  const lowPower = useMemo(() => software || isLowPower(), [software]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -168,11 +170,11 @@ export default function FleetScene3D({
         style={{ cursor: hover != null ? 'pointer' : 'grab' }}
       >
         <Canvas
-          dpr={[1, 1.5]}
+          dpr={software ? 1 : [1, 1.5]}
           frameloop={animating ? 'always' : 'demand'}
           shadows={lowPower ? false : 'percentage'}
           camera={{ fov: FOV, near: 0.1, far: 2000, position: homePose(layout).position.toArray() }}
-          gl={{ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
+          gl={{ antialias: !software, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
           onCreated={({ gl }) => {
             gl.domElement.addEventListener('webglcontextlost', (ev) => {
               ev.preventDefault();
@@ -186,6 +188,7 @@ export default function FleetScene3D({
             hover={hover}
             reduced={reduced}
             lowPower={lowPower}
+            software={software}
             recenter={recenter}
             onHover={onHover}
             onPick={onSelect}
@@ -285,6 +288,7 @@ interface HallProps {
   hover: number | null;
   reduced: boolean;
   lowPower: boolean;
+  software: boolean;
   recenter: number;
   onHover: (index: number | null, x: number, y: number) => void;
   onPick: (id: string | null) => void;
@@ -295,7 +299,7 @@ interface Palette {
   [k: string]: THREE.Color;
 }
 
-const Hall = memo(function Hall({ layout, selectedId, hover, reduced, lowPower, recenter, onHover, onPick, wrap }: HallProps) {
+const Hall = memo(function Hall({ layout, selectedId, hover, reduced, lowPower, software, recenter, onHover, onPick, wrap }: HallProps) {
   const geo = useMemo(buildParts, []);
   useEffect(() => () => disposeParts(geo), [geo]);
   const pal = useMemo<Palette>(() => {
@@ -320,7 +324,7 @@ const Hall = memo(function Hall({ layout, selectedId, hover, reduced, lowPower, 
       <color attach="background" args={[pal.bg]} />
       <fog attach="fog" args={[pal.bg, fitDistance(layout.bounds.radius) * 1.5, fitDistance(layout.bounds.radius) * 3.2]} />
       <Lights layout={layout} shadows={!lowPower} />
-      <Environment />
+      {software ? null : <Environment />}
       <Floor layout={layout} pal={pal} />
       <Racks layout={layout} geo={geo} pal={pal} lowPower={lowPower} />
       <Units layout={layout} geo={geo} pal={pal} reduced={reduced} stateColor={stateColor} />
