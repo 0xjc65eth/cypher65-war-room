@@ -32,7 +32,7 @@
  *               "sair da demonstração"
  *   counts      on fleet-3d: data-pools, data-pool-links (drawn segments; one per
  *               device up to 40 machines), data-agent="alive|down|absent",
- *               data-agent-links
+ *               data-agent-links (one per rack, always)
  *   signal loss on fleet-3d: data-frozen="true" + role=status testid fleet-3d-signal
  *               "última leitura · quadro há X"; scene stays mounted, animation frozen
  *
@@ -406,7 +406,9 @@ test.describe('telemetria 3D', { tag: '@webgl' }, () => {
     await expect(v).toHaveAttribute('data-pools', '2'); // ckpool + braiins; a máquina sem pool não liga
     await expect(v).toHaveAttribute('data-pool-links', '3');
     await expect(v).toHaveAttribute('data-agent', 'alive');
-    await expect(v).toHaveAttribute('data-agent-links', '2'); // só as agent_managed
+    // Enlaces do agente são um por rack (layout.ts makeLinks perRack=true): as duas
+    // agent_managed dividem o rack 0 → 1 enlace. A offline (não gerenciada) não liga.
+    await expect(v).toHaveAttribute('data-agent-links', '1');
 
     // agente cai: o nó continua (há máquinas agent_managed), as ligações somem — sem inventar enlace
     net.agentAlive = false;
