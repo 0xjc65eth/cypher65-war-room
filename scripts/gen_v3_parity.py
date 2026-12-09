@@ -88,6 +88,24 @@ V3_STATUS: dict[str, str] = {
     "remote-panel": "testado",
     "hr-compare-panel": "testado",
     "axe-fleet-panel": "testado",
+    # Referência: conteúdo estático. Doações/endereços e voto de feedback
+    # seguem no painel atual (support-panel fica falta).
+    "section-docs": "testado",
+    "learning-panel": "testado",
+    "docs-support": "testado",
+    # Lote 2 (Eventos, Alertas › eventos, Carteira, Administração): leitura.
+    # ai-operator-panel fica falta: o núcleo é o chat da IA (POST), no painel atual.
+    "live-mining-panel": "testado",
+    "chart-hashrate-panel": "testado",
+    "chart-pool-panel": "testado",
+    "chart-bestdiff-panel": "testado",
+    "timeline-panel": "testado",
+    "terminal-events-panel": "testado",
+    "events-panel": "testado",
+    "account-panel": "testado",
+    "admin-panel": "testado",
+    "admin-analytics": "testado",
+    "admin-audit": "testado",
 }
 
 _VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())

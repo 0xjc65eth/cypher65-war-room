@@ -88,10 +88,10 @@ describe('Shell', () => {
   });
 
   it('shows a link to the legacy panel for an unmigrated section', () => {
-    renderAt('/v3/alertas/eventos');
+    renderAt('/v3/eventos/terminal');
     expect(screen.getByText('Ainda no painel atual')).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /abrir no painel atual/i });
-    expect(link).toHaveAttribute('href', '/#events-panel');
+    expect(link).toHaveAttribute('href', '/#terminal-panel');
   });
 
   it('renders the real alerts view on /v3/alertas', async () => {

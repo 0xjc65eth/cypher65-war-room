@@ -340,7 +340,9 @@ def test_parse_registry_sections():
     assert gen.registry_dom_anchors(regs) == {"operation-console", "market-panel", "decision-matrix-panel"}
 
 
-def test_render_tipo_and_v3_crosswalk_columns():
+def test_render_tipo_and_v3_crosswalk_columns(monkeypatch):
+    # Fixture usa ids reais (docs-support): isola do V3_STATUS de produção.
+    monkeypatch.setattr(gen, "V3_STATUS", {})
     panels = gen.extract_panels(MIXED_HTML, anchors=ANCHORS)
     regs = [
         {"module": "administracao", "section": "administracao", "label": "Administração", "anchor": "admin-panel"},
