@@ -3753,6 +3753,12 @@ def fleet_health(tenant_id: str = ""):
                 # Same per-model checks as the fleet alerts and the summary.
                 "issues": _device_issues(d, status, tel),
                 "capabilities": supported_cmds,
+                # Topology edges for the v3 fleet view. agent_managed: the
+                # device is reached through this tenant's local agent.
+                # pool: provider identified offline from the device's own
+                # pool_url (None when the device reported no pool).
+                "agent_managed": bool(int(d.get("agent_managed", 0) or 0)),
+                "pool": _device_pool_detection(tel.get("pool_url")),
                 "telemetry": {
                     "hashrate_hs": hr if measured_hr is not None else None,
                     "hashrate_str": _fmt_hr(hr) if measured_hr is not None else "—",
@@ -3793,6 +3799,10 @@ def fleet_health(tenant_id: str = ""):
                     "stratum_status": tel.get("stratum_status", ""),
                     "pool_url": tel.get("pool_url", ""),
                     "pool_user": tel.get("pool_user", ""),
+                    "expected_hashrate": tel.get("expected_hashrate"),
+                    "best_session_diff": tel.get("best_session_diff"),
+                    "voltage_actual_mv": tel.get("voltage_actual_mv"),
+                    "current_ma": tel.get("current_ma"),
                     "ts": telemetry_ts,
                     "age_seconds": (
                         max(0, now - telemetry_ts) if telemetry_ts is not None else None
@@ -3843,6 +3853,33 @@ def fleet_health(tenant_id: str = ""):
             "agent": agent_presence(tenant_id, now),
         }
     )
+
+
+def _device_pool_detection(pool_url) -> dict | None:
+    """Identify the pool behind one device's reported stratum URL.
+
+    Pure lookup in the provider registry (no network). Returns None when the
+    device reported no pool, so the front never draws an invented edge.
+    """
+    if not isinstance(pool_url, str) or not pool_url.strip():
+        return None
+    try:
+        from services.pool_intelligence import detect_provider
+
+        det = detect_provider(pool_url).to_dict()
+    except Exception as e:  # noqa: BLE001 - enrichment never breaks /health
+        log.debug("[health] pool detection failed: %s", e)
+        return None
+    if not det.get("host"):
+        return None
+    return {
+        "provider_id": det.get("provider_id"),
+        "label": det.get("label"),
+        "kind": det.get("kind"),
+        "chain": det.get("chain"),
+        "host": det.get("host"),
+        "has_stats_api": det.get("has_stats_api"),
+    }
 
 
 def _health_label(score: int) -> str:
