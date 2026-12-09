@@ -37,14 +37,14 @@ test.describe('desktop', { tag: '@desktop' }, () => {
     await expect(reading(quotes(page), 'Altura da rede').locator('.reading__number')).toHaveText(`900${N}000`);
     await expect(reading(quotes(page), 'Dificuldade da rede')).toContainText('120 T');
 
-    await expect(reading(kpis(page), 'Hashrate do worker')).toContainText('1.25 TH/s');
+    await expect(reading(kpis(page), 'Hashrate do worker')).toContainText('1,25 TH/s');
     await expect(reading(kpis(page), 'Melhor share')).toContainText('4.50 G');
     await expect(reading(kpis(page), 'Workers observados').locator('.reading__number')).toHaveText('2');
     await expect(reading(kpis(page), 'Última share').locator('.reading__number')).toHaveText(/^há [2-5]\d s$/);
 
     await expect(table(page).getByRole('row')).toHaveCount(3);
     const first = row(page, 'e2e-test-worker');
-    await expect(first).toContainText('1.25 TH/s');
+    await expect(first).toContainText('1,25 TH/s');
     await expect(first).toContainText(/há [2-5]\d s/);
     await expect(first).toContainText('da pool · ');
     await expect(first).not.toContainText('sem share recente');
