@@ -93,7 +93,7 @@ function fitDistance(radius: number): number {
 }
 
 function homePose(layout: FleetLayout) {
-  const target = new THREE.Vector3(layout.bounds.center[0], Math.min(1, layout.bounds.center[1]), layout.bounds.center[2]);
+  const target = new THREE.Vector3(...layout.bounds.focus);
   const dist = fitDistance(layout.bounds.radius) * 0.68;
   const offset = new THREE.Vector3().setFromSphericalCoords(dist, HOME_POLAR, HOME_AZIMUTH);
   return { target, position: target.clone().add(offset) };

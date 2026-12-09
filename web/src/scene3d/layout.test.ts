@@ -320,3 +320,33 @@ describe('summary text', () => {
     expect(sceneSummary(l, true)).toMatch(/^DEMONSTRAÇÃO, dados fictícios\. Vista 3D/);
   });
 });
+
+describe('default camera framing', () => {
+  it('with pools and agent behind the hall, every machine stays in frame at the home pose', async () => {
+    const THREE = await import('three');
+    const ck = { provider_id: 'ckpool', host: 'solo.ckpool.org', label: 'CKPool Solo', kind: 'solo' as const, chain: 'btc', has_stats_api: true };
+    const br = { provider_id: 'braiins', host: 'stratum.braiins.com', label: 'Braiins Pool', kind: 'pool' as const, chain: 'btc', has_stats_api: true };
+    const l = layoutFleet(
+      [
+        dev('a', { pool: ck, agent_managed: true }),
+        dev('b', { pool: ck, agent_managed: true }),
+        dev('c', { pool: br, status: 'OFFLINE' }),
+        dev('d', { pool: null }, { ts: null }),
+      ],
+      { agent: { alive: true, last_seen: nowSec } },
+    );
+    // Same math as homePose in FleetScene3D: fov 35, 0.68 x fit, polar 60, azimuth 45.
+    const DEG = Math.PI / 180;
+    const fit = Math.max(4, l.bounds.radius / Math.sin(17.5 * DEG));
+    const target = new THREE.Vector3(...l.bounds.focus);
+    const cam = new THREE.PerspectiveCamera(35, 900 / 504, 0.1, 2000);
+    cam.position.copy(target.clone().add(new THREE.Vector3().setFromSphericalCoords(fit * 0.68, 60 * DEG, 45 * DEG)));
+    cam.lookAt(target);
+    cam.updateMatrixWorld();
+    for (const u of l.units) {
+      const v = new THREE.Vector3(u.position[0], u.position[1] + 0.12, u.position[2] + 0.42).project(cam);
+      expect(Math.abs(v.x), u.id).toBeLessThan(0.9);
+      expect(Math.abs(v.y), u.id).toBeLessThan(0.9);
+    }
+  });
+});

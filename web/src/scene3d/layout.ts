@@ -233,7 +233,12 @@ export interface FleetLayout {
   poolLinks: Link[];
   agent: { position: Vec3; alive: boolean } | null;
   agentLinks: Link[];
-  bounds: { min: Vec3; max: Vec3; center: Vec3; radius: number };
+  /**
+   * focus = alvo da câmera inicial: meio caminho entre o salão (máquinas, centrado na origem)
+   * e o centro de tudo. Pools e agente ficam atrás/à esquerda; mirar só no centro geral
+   * cortava a máquina mais à frente na borda de baixo do quadro.
+   */
+  bounds: { min: Vec3; max: Vec3; center: Vec3; focus: Vec3; radius: number };
   lod: 'full' | 'box';
   /** O quadro inteiro é a última leitura conhecida (enlace perdido ou quadro velho). */
   lastKnown: boolean;
@@ -406,6 +411,7 @@ export function layoutFleet(
   }
   const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const radius = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
+  const focus: Vec3 = [center[0] / 2, Math.min(1, center[1]), center[2] / 2];
 
   return {
     units,
@@ -414,7 +420,7 @@ export function layoutFleet(
     poolLinks,
     agent,
     agentLinks,
-    bounds: { min, max, center, radius },
+    bounds: { min, max, center, focus, radius },
     lod: n > BOX_LOD_ABOVE ? 'box' : 'full',
     lastKnown: opts.lastKnown === true,
     unmatchedAlerts: unmatched,
