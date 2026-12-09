@@ -8615,7 +8615,9 @@ function renderAccount(acct) {
   }
 
   async function acFetchJson(url, opts) {
-    const res = await fetch(url, opts);
+    // authFetch attaches the Bearer token: without it the server resolves the
+    // caller to the operator's "default" tenant (or 403 once RBAC applies).
+    const res = await authFetch(url, opts);
     if (!res.ok) {
       let msg;
       try { msg = (await res.json()).error; } catch (_) { /* ignore */ }

@@ -7,6 +7,7 @@ Exposes REST endpoints for alert management and automation rules.
 import json
 import logging
 import time
+from functools import wraps
 from typing import Any, Dict
 
 from flask import Blueprint, jsonify, request
@@ -23,6 +24,40 @@ _last_replay_warn_ts = 0
 alerts_bp = Blueprint("alerts", __name__, url_prefix="/api")
 
 VALID_OPS = {">", "<", ">=", "<=", "==", "!="}
+_MAX_LIST_LIMIT = 500
+
+
+def _bounded_limit(default: int):
+    """``?limit`` clamped to 1.._MAX_LIST_LIMIT; None for a non-integer.
+
+    SQLite treats a negative LIMIT as "no limit", so an unclamped value lets a
+    caller dump the whole table; a non-integer used to raise (HTTP 500).
+    """
+    try:
+        return max(1, min(int(request.args.get("limit", default)), _MAX_LIST_LIMIT))
+    except (TypeError, ValueError):
+        return None
+
+
+def _role_by_method(read_role: str = "viewer", write_role: str = "admin"):
+    """RBAC per HTTP method: reads need ``read_role``, writes ``write_role``.
+
+    Automation rules are standing device commands that the armed Auto-Pilot
+    executes, so writing them needs the same role as arming (admin).
+    """
+
+    def decorator(f):
+        read_gate = role_required(read_role)(f)
+        write_gate = role_required(write_role)(f)
+
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            gate = read_gate if request.method in ("GET", "HEAD") else write_gate
+            return gate(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
 
 
 # `_get_db` is injected from app.py when the blueprint is registered to
@@ -58,10 +93,13 @@ def _row_to_alert(row) -> Dict[str, Any]:
 
 @alerts_bp.route("/alerts", methods=["GET"])
 @require_tenant
+@role_required("viewer")
 def api_alerts(tenant_id: str = ""):
     """Return active alerts for the current tenant, optionally filtered by severity."""
     severity = request.args.get("severity")
-    limit = int(request.args.get("limit", 80))
+    limit = _bounded_limit(80)
+    if limit is None:
+        return jsonify({"error": "limit must be an integer"}), 400
     conn = get_db()
     c = conn.cursor()
     if severity:
@@ -81,6 +119,7 @@ def api_alerts(tenant_id: str = ""):
 
 @alerts_bp.route("/alerts/acknowledge", methods=["POST"])
 @require_tenant
+@role_required("member")
 def api_acknowledge_alert(tenant_id: str = ""):
     """Acknowledge one or more alerts by ID (scoped to tenant)."""
     data = request.get_json(silent=True) or {}
@@ -106,9 +145,12 @@ def api_acknowledge_alert(tenant_id: str = ""):
 
 @alerts_bp.route("/alerts/history", methods=["GET"])
 @require_tenant
+@role_required("viewer")
 def api_alert_history(tenant_id: str = ""):
     """Return the tenant's alert history/audit log."""
-    limit = int(request.args.get("limit", 200))
+    limit = _bounded_limit(200)
+    if limit is None:
+        return jsonify({"error": "limit must be an integer"}), 400
     device_id = request.args.get("device_id")
     conn = get_db()
     c = conn.cursor()
@@ -134,24 +176,9 @@ def _valid_action(command) -> bool:
     return command in AutomationEngine.ACTION_PREDICTED_OUTCOMES
 
 
-def _member_denied():
-    """403 body when the caller is below member (reads stay at viewer)."""
-    from services.tenant import ROLE_PRIORITY, auth_enforced, get_current_role
-
-    if not auth_enforced():
-        return None
-    role = get_current_role()
-    if ROLE_PRIORITY.get(role, 0) >= ROLE_PRIORITY["member"]:
-        return None
-    return (
-        jsonify({"error": "permission denied", "required_role": "member", "role": role}),
-        403,
-    )
-
-
 @alerts_bp.route("/automation-rules", methods=["GET", "POST"])
 @require_tenant
-@role_required("viewer")
+@_role_by_method("viewer", "admin")
 def api_automation_rules(tenant_id: str = ""):
     tid = tenant_id or "default"
     conn = get_db()
@@ -175,10 +202,6 @@ def api_automation_rules(tenant_id: str = ""):
         conn.close()
         return jsonify({"rules": rows})
 
-    denied = _member_denied()
-    if denied:
-        conn.close()
-        return denied
     data = request.get_json(silent=True) or {}
     required = [
         "name",
@@ -267,7 +290,7 @@ def api_automation_rules(tenant_id: str = ""):
 
 @alerts_bp.route("/automation-rules/<int:rule_id>", methods=["PUT", "DELETE"])
 @require_tenant
-@role_required("member")
+@role_required("admin")
 def api_automation_rule(rule_id: int, tenant_id: str = ""):
     tid = tenant_id or "default"
     conn = get_db()
@@ -378,6 +401,7 @@ def api_automation_rule(rule_id: int, tenant_id: str = ""):
 
 @alerts_bp.route("/automation-executions", methods=["GET"])
 @require_tenant
+@role_required("viewer")
 def api_automation_executions(tenant_id: str = ""):
     """Return recent automation rule executions, scoped to this tenant's rules.
 
