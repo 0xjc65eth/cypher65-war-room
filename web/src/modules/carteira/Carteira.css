@@ -1,0 +1,34 @@
+/* Carteira: mesma linguagem do Painel (linhas finas, números mono com unidade). */
+.carteira__source { margin: 0 0 8px; font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.carteira__source[data-state='live'] { color: var(--text-2); }
+.carteira__source[data-state='stale'] { color: var(--amber); }
+.carteira__badge {
+  display: inline-block; margin: 0 0 8px; padding: 2px 8px; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700;
+  letter-spacing: 0.06em; color: var(--amber); border: 1px solid currentColor; border-radius: var(--radius); overflow-wrap: anywhere;
+}
+.carteira__sub { margin: 12px 0 6px; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.carteira__note { margin: 8px 0; font-size: 0.8125rem; color: var(--text-2); max-width: 72ch; overflow-wrap: anywhere; }
+
+.carteira__id { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); margin: 0 0 8px;
+  border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+.carteira__id > div { min-width: 0; padding: 8px 14px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.carteira__id dt { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.carteira__id dd { margin: 2px 0 0; font-family: var(--font-mono); color: var(--text); overflow-wrap: anywhere; }
+.carteira__id dd[data-available='false'] { color: var(--amber); }
+.carteira__id dd[data-available='true'] { color: var(--green); }
+.carteira__addr { word-break: break-all; }
+.carteira__addr-pfx { color: var(--text-muted); }
+.carteira__addr-ck { color: var(--amber); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+.carteira__health { margin: 8px 0 4px; font-family: var(--font-mono); font-size: 0.8125rem; font-weight: 700; color: var(--text); }
+.carteira__health[data-status='SAUDÁVEL'] { color: var(--green); }
+.carteira__health[data-status='DEGRADADA'] { color: var(--amber); }
+.carteira__health[data-status='CRÍTICA'] { color: var(--red); }
+.carteira__checks { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+.carteira__checks li { min-width: 0; padding: 6px 14px; font-size: 0.8125rem; color: var(--text);
+  border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.carteira__check-mark { display: inline-block; width: 1.5ch; margin-right: 6px; font-family: var(--font-mono); font-weight: 700; }
+.carteira__checks li[data-ok='true'] .carteira__check-mark { color: var(--green); }
+.carteira__checks li[data-ok='false'] .carteira__check-mark { color: var(--red); }
