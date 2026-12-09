@@ -2730,6 +2730,8 @@ tr:hover td { background: var(--bg-hover); }
 .fcc-temp-dot--warn { background: var(--amber); }
 .fcc-temp-dot--hot { background: var(--amber); }
 .fcc-temp-dot--crit { background: var(--red); }
+.fcc-plan-notice { margin-bottom: 6px; padding: 6px 8px; border: 1px solid var(--amber-dim); background: var(--amber-bg); border-radius: var(--radius-sm); font-size: 12px; }
+.fcc-plan-notice[hidden] { display: none; }
 .fcc-exceptions { margin-bottom: 6px; padding: 6px; border: 1px solid var(--amber-dim); background: var(--amber-bg); border-radius: var(--radius-sm); }
 .fcc-exceptions__label { font-size: 9px; color: var(--amber); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
 .fcc-exceptions__items { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -4538,3 +4540,6 @@ dimmed so they never read as a discovered miner. */
 
 #module-evidence-context { flex-basis: 100%; min-width: 0; width: 100%; }
 .operation-console > #module-evidence-context { border-top: 1px solid var(--border-default); padding-top: 8px; }
+
+.axe-card__issues { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+.axe-issue-chip { font-size: 10px; padding: 1px 6px; border: 1px solid var(--amber-dim); background: var(--amber-bg); color: var(--accent-amber); border-radius: var(--radius-sm); }

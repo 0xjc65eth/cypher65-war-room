@@ -47,7 +47,7 @@
     fccSummaryOnline: $('#fcc-summary-online'), fccSummaryWarn: $('#fcc-summary-warn'), fccSummaryOffline: $('#fcc-summary-offline'),
     fccSummaryTemp: $('#fcc-summary-temp'), fccSummaryPower: $('#fcc-summary-power'), fccSummaryEff: $('#fcc-summary-eff'),
     fccSummaryPing: $('#fcc-summary-ping'), fccSummaryEarnings: $('#fcc-summary-earnings'),
-    fccExceptions: $('#fcc-exceptions'), fccThermalGrid: $('#fcc-thermal-grid'),
+    fccExceptions: $('#fcc-exceptions'), fccPlanNotice: $('#fcc-plan-notice'), fccThermalGrid: $('#fcc-thermal-grid'),
     lmNetworkDiff: $('#lm-network-diff'), lmNetworkHr: $('#lm-network-hr'), lmNetworkHeight: $('#lm-network-height'),
     lmNetworkBlock: $('#lm-network-block'), lmNetworkPoolWorkers: $('#lm-network-pool-workers'), lmNetworkLastBlock: $('#lm-network-last-block'),
     lmBestShare: $('#lm-best-share'), lmBestShareVal: $('#lm-best-share-val'), lmBestShareWorker: $('#lm-best-share-worker'), lmBestShareTime: $('#lm-best-share-time'),

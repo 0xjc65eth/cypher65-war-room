@@ -94,6 +94,59 @@ implementado. Prefira `python app.py` quando live-push importar.
 `render.yaml` documenta o mesmo: **nunca** rode `gunicorn app:app` sozinho
 sem o processo de workers — o dashboard ficaria vazio para sempre.
 
+**Limitação honesta (rate limiting):** o rate limiter usa um dict in-memory
+por processo. Com N workers gunicorn, cada worker tem seu próprio contador —
+o limite efetivo por IP/tenant é N × `RATE_LIMIT_PER_MINUTE`. Para o
+endpoint de auth (`AUTH_RATE_LIMIT_PER_MINUTE=10`), isso sobe para 10×N.
+No single-process (`python app.py`) o limite é exato. Um limiter
+distribuído (Redis) seria necessário para enforcement preciso em
+multi-worker; não implementado.
+
+## 📈 Saúde e métricas (V2)
+
+### `/api/healthz`: veredito de frescor
+Sempre responde **HTTP 200** e `ok: true`. Uma API de provedor fora do ar não pode
+fazer o health check do Render reiniciar o processo em loop. O frescor é *reportado*:
+
+| Campo | Significado |
+|-------|-------------|
+| `status` | `ok`, `stale` (último poll mais velho que `stale_after_s`) ou `no_data` (nenhum poll concluído ainda) |
+| `stale` | `true` só quando há dado **e** ele passou do limite |
+| `stale_after_s` | `3 × POLL_INTERVAL` (padrão 45 s) |
+| `age_s` | segundos desde o último poll; **`null`** em `no_data` (nunca um número inventado) |
+
+Para alertar sobre dado parado, use `status == "stale"`, não o código HTTP.
+
+### `/api/admin/metrics`: Prometheus (texto 0.0.4)
+Protegido pelo mesmo gate do `/api/admin/*`: localhost sem proxy, ou header
+`X-API-Key` igual à `API_KEY` do operador. Atrás de proxy (Render), a chave é obrigatória.
+
+```yaml
+scrape_configs:
+  - job_name: cypher65
+    metrics_path: /api/admin/metrics
+    scheme: https
+    static_configs: [{ targets: ["<seu-host>"] }]
+    # Header customizado: use `http_headers` se a sua versão do Prometheus suportar
+    # (confira a documentação dela); senão, um proxy reverso que injete X-API-Key.
+    http_headers:
+      X-API-Key: { files: ["/etc/prometheus/cypher65_api_key"] }
+```
+
+Séries: `cypher65_snapshot_age_seconds`, `cypher65_snapshot_stale`,
+`cypher65_snapshot_stale_after_seconds`, `cypher65_errors_24h`,
+`cypher65_degradations_24h`, `cypher65_degradations_since_boot_total`,
+`cypher65_sli_value{sli=…}`, `cypher65_sli_target{sli=…}`.
+
+**Telemetria honesta:** um valor desconhecido é **omitido** (a série some), nunca exportado como 0.
+Antes do primeiro poll, `cypher65_snapshot_age_seconds` não aparece. Use `absent()` para
+"sem dado" e o valor para "dado medido", por exemplo:
+
+```promql
+absent(cypher65_snapshot_age_seconds)            # nenhum poll concluído
+cypher65_snapshot_stale == 1                     # dado parado
+```
+
 ## 💾 Persistência no Render — backup remoto criptografado via GitHub gist
 
 > **Decisão CFO/CRO (2026-08-09):** o projeto roda no **free tier ($0)** e a

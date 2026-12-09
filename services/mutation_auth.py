@@ -20,8 +20,14 @@ _EXACT_POSTS = frozenset(
         "/api/upgrade/checkout",
         "/api/upgrade/webln/confirm",
         "/api/axe-fleet/power-plugs/save-credentials",
+        # Autopilot rules and arming end in device commands; a LAN scan probes devices.
+        "/api/automation-rules",
+        "/api/automation/arm",
+        "/api/network/scan",
     }
 )
+
+_WRITE_PATTERNS = (re.compile(r"^/api/automation-rules/[^/]+$"),)
 
 _POST_PATTERNS = (
     re.compile(r"^/api/devices/[^/]+/command$"),
@@ -37,12 +43,15 @@ _POST_PATTERNS = (
 
 
 def is_dangerous_mutation(path: str, method: str) -> bool:
-    """True for command, pool, wallet, purchase, and secret POSTs."""
-    if (method or "").upper() != "POST":
-        return False
+    """True for command, pool, wallet, purchase, secret and autopilot writes."""
+    verb = (method or "").upper()
     clean = (path or "").split("?", 1)[0]
     if len(clean) > 1:
         clean = clean.rstrip("/")
+    if verb in ("PUT", "DELETE"):
+        return any(pattern.match(clean) for pattern in _WRITE_PATTERNS)
+    if verb != "POST":
+        return False
     if clean in _EXACT_POSTS:
         return True
     return any(pattern.match(clean) for pattern in _POST_PATTERNS)

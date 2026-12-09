@@ -963,9 +963,7 @@ def build_market_intelligence(
         else None
     )
     scored_with_value = [
-        pair
-        for pair in scored
-        if isinstance(pair[1].get("score"), (int, float))
+        pair for pair in scored if isinstance(pair[1].get("score"), (int, float))
     ]
     best_score = (
         max(
