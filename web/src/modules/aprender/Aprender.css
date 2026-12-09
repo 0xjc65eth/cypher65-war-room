@@ -1,0 +1,44 @@
+/* Aprender: texto e listas na linguagem do Painel (linhas finas, sem cartões). */
+.aprender { max-width: 920px; }
+.aprender__index { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.aprender__badge {
+  font: 700 0.6875rem var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 2px 8px; border: 1px solid currentColor; border-radius: var(--radius); color: var(--brand);
+}
+.aprender__links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.aprender__link { display: inline-block; padding: 4px 0; font-size: 0.875rem; color: var(--text-2); text-decoration: none; }
+.aprender__link:hover, .aprender__link:focus-visible { color: var(--brand); text-decoration: underline; }
+
+.aprender__part { min-width: 0; padding-top: 14px; border-top: 1px solid var(--border); scroll-margin-top: 72px; }
+.aprender__part:focus { outline: none; }
+.aprender__title { margin: 0 0 8px; font-size: 1rem; font-weight: 600; color: var(--text); }
+.aprender__text { margin: 0 0 8px; font-size: 0.875rem; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
+.aprender__text strong, .aprender__list strong { color: var(--text); font-weight: 600; }
+.aprender__note { margin: 0; font-size: 0.75rem; color: var(--text-muted); }
+.aprender__callout { margin: 0 0 10px; padding: 8px 12px; border-left: 2px solid var(--green); background: var(--surface); }
+.aprender__callout-label { display: block; font: 600 0.6875rem var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.aprender__callout-text { margin: 2px 0 0; font-size: 0.8125rem; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
+.aprender__list { margin: 0 0 10px; padding-left: 18px; font-size: 0.875rem; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
+.aprender__list li + li { margin-top: 2px; }
+
+.aprender__excerpt { margin: 0 0 10px; border: 1px solid var(--border); }
+.aprender__excerpt-summary { cursor: pointer; padding: 8px 12px; font-size: 0.8125rem; font-weight: 600; color: var(--text); }
+.aprender__excerpt-summary:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.aprender__excerpt-body { padding: 0 12px 10px; border-top: 1px solid var(--border); }
+.aprender__excerpt-h { margin: 10px 0 4px; font: 600 0.75rem var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+
+.aprender__actions { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 8px; font-size: 0.875rem; }
+.aprender__actions a { overflow-wrap: anywhere; }
+
+.aprender__category { margin-top: 12px; }
+.aprender__category-title { margin: 0 0 6px; font-size: 0.8125rem; font-weight: 600; color: var(--text); }
+.aprender__books {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  margin: 0; padding: 0; list-style: none;
+  border-top: 1px solid var(--border); border-left: 1px solid var(--border);
+}
+.aprender__book { min-width: 0; padding: 8px 12px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.aprender__book-title { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--text); }
+.aprender__book-author { margin: 0 0 4px; font: 0.75rem var(--font-mono); color: var(--text-muted); }
+.aprender__book-desc { margin: 0 0 6px; font-size: 0.8125rem; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.aprender__book-link { font: 0.75rem var(--font-mono); overflow-wrap: anywhere; }
