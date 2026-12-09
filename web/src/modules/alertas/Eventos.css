@@ -1,0 +1,16 @@
+/* Alertas › Eventos: tabela fina no idioma do Painel. */
+.al-ev__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 8px; }
+.al-ev__head .painel__heading { margin: 0; }
+.al-ev__age { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); }
+.al-ev__age[data-state='live'] { color: var(--green); }
+.al-ev__age[data-state='stale'] { color: var(--amber); }
+.al-ev__table thead th { padding: 6px 8px; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.al-ev__table thead th:nth-child(2), .al-ev__table thead th:nth-child(3) { width: auto; }
+.al-ev__table th, .al-ev__table td { overflow-wrap: anywhere; }
+.al-ev__mono { font-family: var(--font-mono); font-weight: 400; }
+.al-ev__addr { overflow-wrap: anywhere; }
+@media (max-width: 479px) {
+  .al-ev__table { font-size: 0.75rem; }
+  .al-ev__table th, .al-ev__table td { padding: 4px; }
+  .al-ev__table thead th { padding: 4px; letter-spacing: 0; font-size: 0.625rem; }
+}
