@@ -92,12 +92,14 @@ def test_viewer_cannot_acknowledge_member_can(client):
 
 
 def test_anonymous_and_member_cannot_write_rules(client):
-    for hdr in ({}, _hdr("viewer"), _hdr("member")):
+    # Anonymous is stopped by the mutation-principal gate (401) before RBAC;
+    # a logged-in viewer/member reaches RBAC and gets 403 (rule writes = admin).
+    for hdr, expected in (({}, 401), (_hdr("viewer"), 403), (_hdr("member"), 403)):
         r = client.post("/api/automation-rules", json=RULE, headers=hdr, environ_overrides=REMOTE)
-        assert r.status_code == 403
+        assert r.status_code == expected
         for method in (client.put, client.delete):
             r = method("/api/automation-rules/1", json={"name": "x"}, headers=hdr, environ_overrides=REMOTE)
-            assert r.status_code == 403
+            assert r.status_code == expected
 
 
 def test_admin_can_write_rules_viewer_can_read(client):
