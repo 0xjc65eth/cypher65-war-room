@@ -30,9 +30,15 @@
  *               (one badge, above the canvas); demo REPLACES the fleet body with its
  *               own 3D panel (no 2D|3D toggle); ids/names start "demo-"; exit button
  *               "sair da demonstração"
+ *   counts      on fleet-3d: data-pools, data-pool-links (drawn segments; one per
+ *               device up to 40 machines), data-agent="alive|down|absent",
+ *               data-agent-links
+ *   signal loss on fleet-3d: data-frozen="true" + role=status testid fleet-3d-signal
+ *               "última leitura · quadro há X"; scene stays mounted, animation frozen
  *
- * The 2D tests (first describe) pass on the current base. The 3D group is EXPECTED TO FAIL
- * until the 3D branch lands; it is intentionally NOT skipped, so the gate stays honest.
+ * The 3D branch has landed (claude/v3-console-d). Every test here is expected to
+ * pass; the "perda de sinal / sessão" group depends on anatomy's signal-loss hooks
+ * and fails until that commit lands — intentionally NOT skipped.
  * Fixture values are test data only.
  */
 import { test as base, expect } from '@playwright/test';
@@ -55,10 +61,15 @@ function nowSec() {
   return Math.floor(Date.now() / 1000);
 }
 
-function healthBody() {
+function healthBody({ agentAlive = true } = {}) {
   const body = structuredClone(HEALTH);
   delete body._comment;
   const now = nowSec();
+  if (body.agent) {
+    body.agent.last_seen = now - (body.agent._age_sec ?? 0);
+    delete body.agent._age_sec;
+    body.agent.alive = agentAlive;
+  }
   for (const d of body.device_health) {
     const t = d.telemetry || {};
     if (typeof t._age_sec === 'number') {
@@ -106,7 +117,8 @@ const test = withCspGuard(base).extend({
   net: [
     async ({ page, baseURL, noWebgl }, use) => {
       const origin = new URL(baseURL).origin;
-      const state = { unexpected: [], pageErrors: [], hits: {} };
+      // healthStatus: 200 = fixture; any other status answers {"error":"e2e"} (perda de sinal / sessão).
+      const state = { unexpected: [], pageErrors: [], hits: {}, healthStatus: 200, agentAlive: true };
       const hit = (k) => (state.hits[k] = (state.hits[k] || 0) + 1);
       page.on('pageerror', (err) => state.pageErrors.push(String(err)));
       if (noWebgl) {
@@ -134,7 +146,11 @@ const test = withCspGuard(base).extend({
         }
         const p = url.pathname;
         if (p === '/api/snapshot') return hit('snapshot'), json(route, snapshotBody());
-        if (p === '/api/axe-fleet/health') return hit('health'), json(route, healthBody());
+        if (p === '/api/axe-fleet/health') {
+          hit('health');
+          if (state.healthStatus !== 200) return json(route, '{"error":"e2e"}', state.healthStatus);
+          return json(route, healthBody({ agentAlive: state.agentAlive }));
+        }
         if (p === '/api/alerts') return hit('alerts'), json(route, ALERTS());
         const chart = p.match(/^\/api\/axe-fleet\/devices\/([^/]+)\/chart-data$/);
         if (chart) return hit('chart'), json(route, chartBody(decodeURIComponent(chart[1])));
@@ -252,7 +268,7 @@ async function expectOverlayValues(page, d) {
 // ===========================================================================
 // 2D (current base): must PASS now. Guards the default view and the fixtures.
 // ===========================================================================
-test.describe('telemetria 2D (base atual)', { tag: '@webgl' }, () => {
+test.describe('telemetria 2D', { tag: '@webgl' }, () => {
   test('ambiente: WebGL disponível no projeto chromium-webgl sob a CSP /v3', async ({ page }) => {
     await openTelemetry(page);
     const gl = await page.evaluate(() => {
@@ -288,10 +304,9 @@ test.describe('telemetria 2D (base atual)', { tag: '@webgl' }, () => {
 });
 
 // ===========================================================================
-// 3D view — EXPECTED TO FAIL on base claude/v3-console-d @ 41ef0ea (no 3D yet).
-// Do not skip: the CTO runs this after the 3D branch is integrated.
+// 3D view (landed on claude/v3-console-d): all expected to pass.
 // ===========================================================================
-test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
+test.describe('telemetria 3D', { tag: '@webgl' }, () => {
   // Sem movimento ocioso: data-picks estável para os cliques no canvas.
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -358,7 +373,10 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
   test('seleção feita em 3D continua ao voltar para 2D', async ({ page }) => {
     await openTelemetry(page);
     await switchTo3d(page);
-    await clickDeviceOnCanvas(page, OFFLINE.id);
+    // Pela lista "Máquinas (3D)": com pools e agente na fixture, a máquina offline fica
+    // oculta na câmera padrão (fora de data-picks); a seleção pela lista é o mesmo estado.
+    await list3d(page).getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') }).focus();
+    await page.keyboard.press('Enter');
     await expect(overlay(page, OFFLINE)).toBeVisible();
 
     await viewBtn(page, '2D').click();
@@ -379,6 +397,25 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
     await page.keyboard.press('Enter');
     await expect(btn).toHaveAttribute('aria-pressed', 'true');
     await expectOverlayValues(page, HOT);
+  });
+
+  test('pools e agente local: a cena desenha os enlaces da fixture', async ({ page, net }) => {
+    await openTelemetry(page);
+    await switchTo3d(page);
+    const v = fleet3d(page);
+    await expect(v).toHaveAttribute('data-pools', '2'); // ckpool + braiins; a máquina sem pool não liga
+    await expect(v).toHaveAttribute('data-pool-links', '3');
+    await expect(v).toHaveAttribute('data-agent', 'alive');
+    await expect(v).toHaveAttribute('data-agent-links', '2'); // só as agent_managed
+
+    // agente cai: o nó continua (há máquinas agent_managed), as ligações somem — sem inventar enlace
+    net.agentAlive = false;
+    await page.reload();
+    await expect(viewBtn(page, '3D')).toHaveAttribute('aria-pressed', 'true');
+    await expect(v).toHaveAttribute('data-ready', 'true', { timeout: 20000 });
+    await expect(v).toHaveAttribute('data-agent', 'down');
+    await expect(v).toHaveAttribute('data-agent-links', '0');
+    await expect(v).toHaveAttribute('data-pool-links', '3');
   });
 
   test.describe('sem WebGL', () => {
@@ -448,5 +485,77 @@ test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
       await fleet3d(page).locator('canvas').tap({ position: { x: target.x, y: target.y } });
       await expect(overlay(page, HOT)).toBeVisible();
     });
+  });
+});
+
+// ===========================================================================
+// Perda de sinal / sessão em 3D (red-team). Depends on anatomy's signal-loss
+// hooks (data-frozen, fleet-3d-signal); fails until that commit lands — not skipped.
+// Uses real time: /api/axe-fleet/health polls every 15 s (FLEET_POLL_MS) with one
+// retry, so each transition takes ~16-17 s. No reduced motion here: the fans
+// must be moving first, so "frozen" is a real observation.
+// ===========================================================================
+test.describe('telemetria 3D: perda de sinal e sessão', { tag: '@webgl' }, () => {
+  test.describe.configure({ timeout: 120000 });
+
+  /** Two canvas screenshots `ms` apart: equal bytes = no animation. */
+  async function canvasChanges(page, ms) {
+    const canvas = fleet3d(page).locator('canvas');
+    const a = await canvas.screenshot({ animations: 'allow' });
+    await page.waitForTimeout(ms);
+    const b = await canvas.screenshot({ animations: 'allow' });
+    return !a.equals(b);
+  }
+
+  test('health 500 em 3D: cena continua montada, diz "última leitura" e congela a animação', async ({ page, net }) => {
+    await openTelemetry(page);
+    await switchTo3d(page);
+    const v = fleet3d(page);
+    await expect(v).not.toHaveAttribute('data-frozen', 'true');
+    expect(await canvasChanges(page, 600), 'ventoinhas deveriam girar com sinal ativo').toBe(true);
+
+    net.healthStatus = 500;
+    await expect(page.getByText('SINAL PERDIDO')).toBeVisible({ timeout: 40000 });
+    await expect(v).toHaveAttribute('data-frozen', 'true');
+    const signal = page.getByTestId('fleet-3d-signal');
+    await expect(signal).toHaveAttribute('role', 'status');
+    await expect(signal).toContainText(/última leitura · quadro há/);
+    await expect(scene3d(page)).toHaveAttribute('aria-label', /última leitura/);
+    await expect(page.getByText(/Vista 3D falhou/)).toHaveCount(0);
+    await expect(v).toHaveAttribute('data-ready', 'true');
+    // nenhuma animação depois de congelar (dá um quadro para assentar)
+    await page.waitForTimeout(500);
+    expect(await canvasChanges(page, 1200), 'a cena congelada não deveria animar').toBe(false);
+    // os números da última leitura continuam, marcados como tal (sem zerar, sem inventar)
+    await clickDeviceOnCanvas(page, HOT.id);
+    await expect(overlay(page, HOT)).toContainText(/última leitura/);
+    await expect(overlay(page, HOT)).toContainText(HOT.telemetry.temperature.toFixed(1));
+
+    net.healthStatus = 200; // sinal volta: descongela
+    await expect(page.getByText('SINAL ADQUIRIDO')).toBeVisible({ timeout: 40000 });
+    await expect(v).not.toHaveAttribute('data-frozen', 'true');
+  });
+
+  test('health 401 → 200 em 3D: desmontagem fora do toggle não vira "Vista 3D falhou"; a cena volta', async ({
+    page,
+    net,
+  }) => {
+    await openTelemetry(page);
+    await switchTo3d(page);
+
+    net.healthStatus = 401;
+    await expect(page.getByText('SEM AUTORIZAÇÃO')).toBeVisible({ timeout: 40000 });
+    await expect(page.getByText(/Sessão expirada ou ausente/)).toBeVisible();
+    await expect(fleet3d(page)).toHaveCount(0); // o ramo de sessão substitui o corpo
+    await expect(page.getByTestId('fleet-3d-fallback')).toHaveCount(0);
+
+    net.healthStatus = 200;
+    await expect(page.getByText('SINAL ADQUIRIDO')).toBeVisible({ timeout: 40000 });
+    await expect(viewBtn(page, '3D')).toHaveAttribute('aria-pressed', 'true');
+    await expect(fleet3d(page)).toHaveAttribute('data-ready', 'true', { timeout: 20000 });
+    await expect(page.getByText(/Vista 3D falhou/)).toHaveCount(0);
+    await expect(page.getByTestId('fleet-3d-fallback')).toHaveCount(0);
+    const px = await canvasPixelStats(page, fleet3d(page).locator('canvas'));
+    expect(px.colours).toBeGreaterThan(8);
   });
 });
