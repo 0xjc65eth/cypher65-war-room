@@ -1,5 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hasWebGL, isSoftwareRenderer, prefersReducedMotion, resetWebGLCache } from './webgl';
+import { hasWebGL, isSoftwareRenderer, prefersReducedMotion, resetWebGLCache, watchContextLoss } from './webgl';
+
+describe('watchContextLoss', () => {
+  it('reports a real loss while mounted, and nothing after unmount (R3F forceContextLoss)', () => {
+    const canvas = document.createElement('canvas');
+    const onLost = vi.fn();
+    const stop = watchContextLoss(canvas, onLost);
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    expect(onLost).toHaveBeenCalledTimes(1);
+    stop();
+    // R3F releases the context on unmount and that fires webglcontextlost: not a failure.
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+});
 
 afterEach(() => {
   resetWebGLCache();

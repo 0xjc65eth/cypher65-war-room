@@ -16,6 +16,7 @@
 .mc-signal__link--ok { color: var(--green); }
 .mc-signal__link--down { color: var(--red); }
 .mc-signal__link--wait { color: var(--text-muted); }
+.mc-signal__link--demo { color: var(--scene-demo, #9b8cff); }
 .mc-signal__meta { color: var(--text-muted); }
 
 /* ── Faixa (reaproveita .strip da casca) ───────────────── */

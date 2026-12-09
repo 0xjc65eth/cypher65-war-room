@@ -5,7 +5,14 @@ import { MissionControl, VIEW_KEY } from './MissionControl';
 import { hasWebGL } from '../scene3d/webgl';
 
 // jsdom não tem WebGL: a cena 3D é substituída por um dublê que expõe o que recebeu.
-const scene = vi.hoisted(() => ({ throws: false, last: null as null | { devices: { id: string }[]; demo?: boolean } }));
+type SceneProps = {
+  devices: { id: string }[];
+  demo?: boolean;
+  alerts?: { id: number }[];
+  alertsUnavailable?: boolean;
+  signal?: { lastKnown: boolean; frameAge: string };
+};
+const scene = vi.hoisted(() => ({ throws: false, last: null as null | SceneProps }));
 vi.mock('../scene3d/FleetScene3D', () => ({
   default: (p: { devices: { id: string }[]; demo?: boolean; selectedId: string | null; onSelect: (id: string | null) => void }) => {
     if (scene.throws) throw new Error('falha simulada');
@@ -81,11 +88,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function renderMC() {
+function renderMC(nowMs = now) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MissionControl nowMs={now} />
+      <MissionControl nowMs={nowMs} />
     </QueryClientProvider>,
   );
 }
@@ -289,12 +296,45 @@ describe('MissionControl 2D | 3D', () => {
     expect(within(demoList).getByRole('button', { name: /^demo-01: NOMINAL$/ })).toBeInTheDocument();
     fireEvent.click(within(demoList).getByRole('button', { name: /^demo-04: ATENÇÃO/ }));
     expect(screen.getByTestId('fleet-3d')).toHaveAttribute('data-selected', 'demo-04');
-    await screen.findByText('SINAL ADQUIRIDO');
+    // The real link status never sits above the fictitious scene.
+    const header = screen.getByRole('banner', { name: 'Enlace de telemetria' });
+    expect(header).toHaveTextContent('DEMONSTRAÇÃO');
+    expect(header).not.toHaveTextContent('SINAL ADQUIRIDO');
+    expect(header).not.toHaveTextContent('canais');
     expect(screen.queryByText(/casa-1/)).toBeNull();
     expect(screen.queryByRole('region', { name: 'Registro de eventos' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'sair da demonstração' }));
     expect(await screen.findByRole('region', { name: 'Matriz da frota' })).toBeInTheDocument();
     expect(screen.queryByTestId('demo-badge')).toBeNull();
+  });
+
+  it('a live frame reaches the scene as live; an old frame freezes it as "última leitura"', async () => {
+    routes['/api/axe-fleet/health'] = fleet3();
+    localStorage.setItem(VIEW_KEY, '3d');
+    const live = renderMC();
+    await screen.findByTestId('fleet-3d');
+    await waitFor(() => expect(scene.last?.signal?.lastKnown).toBe(false));
+    live.unmount();
+    // Same frame seen 200 s later (> STALE_AFTER_SEC): the scene must not look live.
+    renderMC(Date.now() + 200_000);
+    await screen.findByTestId('fleet-3d');
+    await waitFor(() => expect(scene.last?.signal?.lastKnown).toBe(true));
+    expect(scene.last?.signal?.frameAge).toMatch(/^há /);
+  });
+
+  it('3D markers come from the 200-alert list, and hide when alerts fail', async () => {
+    routes['/api/axe-fleet/health'] = fleet3();
+    localStorage.setItem(VIEW_KEY, '3d');
+    const first = renderMC();
+    await screen.findByTestId('fleet-3d');
+    await waitFor(() => expect(scene.last?.alerts?.length).toBe(1));
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('/api/alerts?limit=200'))).toBe(true);
+    expect(scene.last?.alertsUnavailable).toBe(false);
+    first.unmount();
+    failing.add('/api/alerts');
+    renderMC();
+    await screen.findByTestId('fleet-3d');
+    await waitFor(() => expect(scene.last?.alertsUnavailable).toBe(true), { timeout: 4000 });
   });
 
   it('an empty account offers the demo explicitly', async () => {

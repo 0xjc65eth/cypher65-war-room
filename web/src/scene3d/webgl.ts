@@ -34,6 +34,24 @@ export function isSoftwareRenderer(): boolean {
   return SOFTWARE_RE.test(renderer);
 }
 
+/**
+ * Avisa quando o contexto WebGL se perde de verdade. Devolve o desligador: chamado no
+ * unmount, o próprio forceContextLoss() do R3F (que dispara webglcontextlost depois)
+ * não vira um falso "Vista 3D falhou".
+ */
+export function watchContextLoss(el: EventTarget, onLost: () => void): () => void {
+  let active = true;
+  const handler = (ev: Event) => {
+    ev.preventDefault();
+    if (active) onLost();
+  };
+  el.addEventListener('webglcontextlost', handler);
+  return () => {
+    active = false;
+    el.removeEventListener('webglcontextlost', handler);
+  };
+}
+
 /** Só para testes. */
 export function resetWebGLCache(): void {
   cached = null;

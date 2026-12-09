@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOX_LOD_ABOVE,
-  LABELS_MAX,
   PER_RACK,
   alertsByDevice,
   devicePool,
@@ -9,6 +8,7 @@ import {
   layoutFleet,
   poolHost,
   sceneSummary,
+  signalPrefix,
   stateVisual,
   type SceneDevice,
 } from './layout';
@@ -59,12 +59,11 @@ describe('fan spin comes only from real rpm', () => {
 });
 
 describe('layout scales from 3 to 400 machines', () => {
-  it('3 machines: one rack, one shelf, full detail and labels', () => {
+  it('3 machines: one rack, one shelf, full detail', () => {
     const l = layoutFleet(fleet(3));
     expect(l.racks).toHaveLength(1);
     expect(l.racks[0].shelves).toBe(1);
     expect(l.lod).toBe('full');
-    expect(l.labels).toBe(true);
     expect(l.bounds.radius).toBeGreaterThan(0);
   });
 
@@ -84,11 +83,9 @@ describe('layout scales from 3 to 400 machines', () => {
     }
   });
 
-  it('drops fine parts above the box LOD threshold and labels above 40', () => {
+  it('drops fine parts above the box LOD threshold', () => {
     expect(layoutFleet(fleet(BOX_LOD_ABOVE)).lod).toBe('full');
     expect(layoutFleet(fleet(BOX_LOD_ABOVE + 1)).lod).toBe('box');
-    expect(layoutFleet(fleet(LABELS_MAX)).labels).toBe(true);
-    expect(layoutFleet(fleet(LABELS_MAX + 1)).labels).toBe(false);
   });
 
   it('keeps a machine in place when its state changes', () => {
@@ -248,6 +245,71 @@ describe('detail rows never invent a value', () => {
   it('age says "nunca" for a machine that never reported', () => {
     expect(readingAge(dev('a', { telemetry: {} }), nowSec * 1000)).toBe('nunca');
     expect(readingAge(dev('a'), nowSec * 1000)).toBe('há 10 s');
+  });
+});
+
+describe('honest telemetry: stale or lost readings never look live', () => {
+  const now = nowSec * 1000;
+  it('a lost/old frame freezes every unit: no spin, no pulse, dimmed', () => {
+    const devs = [dev('a'), dev('b', { issues: ['high_temperature'] })];
+    const live = layoutFleet(devs, { nowMs: now });
+    expect(live.units.map((u) => [u.fanSpin > 0, u.visual.pulse != null, u.stale])).toEqual([
+      [true, false, false],
+      [true, true, false],
+    ]);
+    const frozen = layoutFleet(devs, { nowMs: now, lastKnown: true });
+    expect(frozen.lastKnown).toBe(true);
+    for (const u of frozen.units) {
+      expect(u.fanSpin).toBe(0);
+      expect(u.visual.pulse).toBeNull();
+      expect(u.visual.dim).toBe(true);
+      expect(u.stale).toBe(true);
+    }
+  });
+
+  it('per device: ts older than STALE_AFTER_SEC, or in the future, is not live', () => {
+    const l = layoutFleet(
+      [
+        dev('fresh'),
+        dev('old', {}, { ts: nowSec - 400 }),
+        dev('future', {}, { ts: nowSec + 3600 }),
+      ],
+      { nowMs: now },
+    );
+    const by = Object.fromEntries(l.units.map((u) => [u.id, u]));
+    expect(by.fresh.stale).toBe(false);
+    expect(by.old.stale).toBe(true);
+    expect(by.old.fanSpin).toBe(0);
+    expect(by.future.stale).toBe(true);
+  });
+
+  it('the summary carries the "última leitura" prefix', () => {
+    const l = layoutFleet([dev('a')], { lastKnown: true });
+    expect(sceneSummary(l, false, signalPrefix(true, 'há 3 min'))).toMatch(/^última leitura · quadro há 3 min\. Vista 3D/);
+    expect(signalPrefix(false, 'há 3 min')).toBe('');
+  });
+
+  it('reading age goes through freshness(): a future ts is unknown, never "agora"', () => {
+    expect(readingAge(dev('a', {}, { ts: nowSec + 3600 }), now)).toBe('idade desconhecida');
+  });
+});
+
+describe('0 vs null on machines that are not reporting', () => {
+  it('OFFLINE: backend zeros and stale fan rpm render as "—"; last known hashrate is labelled', () => {
+    const rows = Object.fromEntries(
+      detailRows(
+        dev('x', { status: 'OFFLINE' }, { hashrate_hs: 0, fan_rpm: 5000, power_watts: 0, temperature: 40, last_known_hashrate_hs: 1.1e12 }),
+      ).map((r) => [r.key, r]),
+    );
+    expect(rows.hashrate).toMatchObject({ label: 'Hashrate (último conhecido)', value: '1.10', unit: 'TH/s' });
+    expect(rows.fan.value).toBeNull();
+    expect(rows.power.value).toBeNull();
+    expect(rows.asic.value).toBeNull();
+  });
+
+  it('OFFLINE without last known hashrate shows "—", not 0.00 H/s', () => {
+    const rows = detailRows(dev('x', { status: 'OFFLINE' }, { hashrate_hs: 0 }));
+    expect(rows.find((r) => r.key === 'hashrate')?.value).toBeNull();
   });
 });
 

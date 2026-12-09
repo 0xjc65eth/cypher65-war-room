@@ -8,7 +8,8 @@ import {
   type FleetStats,
 } from '../api/fleet';
 import { ApiError } from '../api/client';
-import { formatAge } from '../telemetry/freshness';
+import { STALE_AFTER_SEC, formatAge } from '../telemetry/freshness';
+import { ALERTS_LIMIT, useAlertList } from '../alerts/api';
 import { formatHashrate, toFiniteNumber, toUnixSeconds } from '../ui/format';
 import { Reading } from '../ui/Reading';
 import {
@@ -112,6 +113,8 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
   const [showAll, setShowAll] = useState(false);
   const { setView, webgl, show3d, notice, fail } = useView();
   const [demo, setDemo] = useState(demoRequested);
+  // Marcadores 3D: a lista de 200 do módulo de alertas (só leitura), buscada só com o 3D aberto.
+  const sceneAlerts = useAlertList(show3d && !demo);
 
   const devices = useMemo(() => sortBySeverity(health.data?.device_health ?? []), [health.data]);
   // Padrão: a máquina mais grave que tem histórico (uma que nunca reportou não tem traço para mostrar).
@@ -124,6 +127,9 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
     health.error instanceof ApiError && (health.error.status === 401 || health.error.status === 403);
   const lost = health.isError && !authFailed;
   const frameAgeSec = health.dataUpdatedAt ? Math.max(0, (nowMs - health.dataUpdatedAt) / 1000) : null;
+  // A cena só parece viva com quadro ao vivo: falha de busca ou quadro velho = última leitura.
+  const lastKnown = lost || (frameAgeSec != null && frameAgeSec > STALE_AFTER_SEC);
+  const sceneAlertList = sceneAlerts.data?.alerts;
 
   return (
     <div className="mc">
@@ -131,6 +137,14 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
         <span className="mc-signal__clock">
           <span className="mc-k">UTC</span> {utcClock(nowMs)}
         </span>
+        {demo ? (
+          // Na demonstração o enlace real não aparece sobre a cena fictícia.
+          <>
+            <span className="mc-signal__link mc-signal__link--demo">DEMONSTRAÇÃO</span>
+            <span className="mc-signal__meta">dados fictícios · nenhuma leitura real nesta tela</span>
+          </>
+        ) : (
+          <>
         <span className={`mc-signal__link mc-signal__link--${lost || authFailed ? 'down' : hasFrame ? 'ok' : 'wait'}`}>
           {authFailed ? 'SEM AUTORIZAÇÃO' : lost ? 'SINAL PERDIDO' : hasFrame ? 'SINAL ADQUIRIDO' : 'AGUARDANDO PRIMEIRO QUADRO'}
         </span>
@@ -145,6 +159,8 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
               ? 'sem quadro recebido'
               : 'consultando /api/axe-fleet/health'}
         </span>
+          </>
+        )}
       </header>
 
       {demo ? (
@@ -184,7 +200,10 @@ export function MissionControl({ nowMs }: { nowMs: number }) {
                       <Suspense fallback={<p className="mc-note">Carregando vista 3D…</p>}>
                         <FleetScene3D
                           devices={devices as SceneDevice[]}
-                          alerts={alerts.data?.alerts}
+                          alerts={sceneAlertList}
+                          alertsUnavailable={sceneAlerts.isError}
+                          alertsTruncatedAt={(sceneAlertList?.length ?? 0) >= ALERTS_LIMIT ? ALERTS_LIMIT : null}
+                          signal={{ lastKnown, frameAge: formatAge(frameAgeSec) }}
                           agent={(health.data as { agent?: AgentPresence } | undefined)?.agent ?? null}
                           // Só a escolha explícita: a cena não voa sozinha quando o padrão muda
                           // numa leitura, e Esc limpa de fato. O detalhe 2D segue o padrão.

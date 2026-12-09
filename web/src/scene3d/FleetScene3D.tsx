@@ -18,6 +18,7 @@ import {
   layoutFleet,
   rackTopY,
   sceneSummary,
+  signalPrefix,
   stateVisual,
   type AgentPresence,
   type ColorToken,
@@ -28,7 +29,7 @@ import {
   type Vec3,
 } from './layout';
 import { U, buildParts, contactTexture, disposeParts, hatchTexture, type PartGeometries } from './parts';
-import { isLowPower, isSoftwareRenderer, prefersReducedMotion } from './webgl';
+import { isLowPower, isSoftwareRenderer, prefersReducedMotion, watchContextLoss } from './webgl';
 import './FleetScene3D.css';
 
 export interface FleetScene3DProps {
@@ -41,7 +42,21 @@ export interface FleetScene3DProps {
   demo?: boolean;
   /** Contexto WebGL perdido ou falha do renderizador: quem chama volta ao 2D. */
   onFail?: (reason: string) => void;
+  /**
+   * Estado do enlace. lastKnown = o quadro é a última leitura (falha de busca ou quadro
+   * velho): a cena congela, esmaece e diz "última leitura · quadro há X".
+   */
+  signal?: { lastKnown: boolean; frameAge: string };
+  /** Leitura de alertas falhou: os marcadores não refletem o agora e somem. */
+  alertsUnavailable?: boolean;
+  /** Os alertas vieram truncados no limite do backend. */
+  alertsTruncatedAt?: number | null;
+  /** Liga o crivo de idade por máquina (desligado na demonstração, que é fictícia). */
+  checkFreshness?: boolean;
 }
+
+/** Relógio da idade por máquina em degraus de 10 s: a cena não é refeita a cada segundo. */
+const FRESH_STEP_MS = 10_000;
 
 const FOV = 35;
 const DEG = Math.PI / 180;
@@ -115,8 +130,18 @@ export default function FleetScene3D({
   nowMs,
   demo = false,
   onFail,
+  signal,
+  alertsUnavailable = false,
+  alertsTruncatedAt = null,
+  checkFreshness = !demo,
 }: FleetScene3DProps) {
-  const layout = useMemo(() => layoutFleet(devices, { alerts, agent }), [devices, alerts, agent]);
+  const lastKnown = signal?.lastKnown === true;
+  const freshClock = checkFreshness ? Math.floor(nowMs / FRESH_STEP_MS) * FRESH_STEP_MS : undefined;
+  const layout = useMemo(
+    () => layoutFleet(devices, { alerts: alertsUnavailable ? undefined : alerts, agent, nowMs: freshClock, lastKnown }),
+    [devices, alerts, alertsUnavailable, agent, freshClock, lastKnown],
+  );
+  const prefix = signalPrefix(lastKnown, signal?.frameAge ?? 'idade desconhecida');
   const reduced = useReducedMotion();
   const visible = usePageVisible();
   // Renderizador por software (SwiftShader etc.): dpr 1, sem antialias, sem sombra, sem PMREM.
@@ -130,7 +155,18 @@ export default function FleetScene3D({
   // GL por software: tudo parado como em movimento reduzido (só desenha quando algo muda),
   // para a aba nunca travar. O rpm continua no painel como texto.
   const still = reduced || software;
-  const animating = !still && visible && layout.units.some((u) => u.fanSpin > 0 || u.visual.pulse);
+  // Enlace perdido / quadro velho: units já vêm congeladas do layout (fanSpin 0, sem pulso).
+  const animating = !still && visible && !lastKnown && layout.units.some((u) => u.fanSpin > 0 || u.visual.pulse);
+  const counts = {
+    pools: layout.pools.length,
+    poolLinks: layout.poolLinks.length,
+    agent: layout.agent ? (layout.agent.alive ? 'alive' : 'down') : 'absent',
+    agentLinks: layout.agentLinks.length,
+  };
+
+  // Contexto perdido só conta enquanto a cena está montada (o R3F força a perda no unmount).
+  const stopWatch = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopWatch.current?.(), []);
   const selected = layout.units.find((u) => u.id === selectedId) ?? null;
 
   // Estáveis entre os ticks do relógio: a cena não re-renderiza a cada segundo.
@@ -163,12 +199,27 @@ export default function FleetScene3D({
   };
 
   return (
-    <div className={`s3d${demo ? ' s3d--demo' : ''}`} data-testid="fleet-3d" ref={wrapRef} onKeyDown={onKeyDown}>
+    <div
+      className={`s3d${demo ? ' s3d--demo' : ''}${lastKnown ? ' s3d--frozen' : ''}`}
+      data-testid="fleet-3d"
+      data-frozen={lastKnown ? 'true' : 'false'}
+      data-pools={counts.pools}
+      data-pool-links={counts.poolLinks}
+      data-agent={counts.agent}
+      data-agent-links={counts.agentLinks}
+      ref={wrapRef}
+      onKeyDown={onKeyDown}
+    >
+      {lastKnown ? (
+        <p className="s3d__signal" role="status" data-testid="fleet-3d-signal">
+          {prefix}: nada aqui é ao vivo
+        </p>
+      ) : null}
       <div
         className="s3d__stage"
         data-testid="fleet-3d-scene"
         role="img"
-        aria-label={sceneSummary(layout, demo)}
+        aria-label={sceneSummary(layout, demo, prefix)}
         tabIndex={0}
         style={{ cursor: hover != null ? 'pointer' : 'grab' }}
       >
@@ -179,10 +230,8 @@ export default function FleetScene3D({
           camera={{ fov: FOV, near: 0.1, far: 2000, position: homePose(layout).position.toArray() }}
           gl={{ antialias: !software, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
           onCreated={({ gl }) => {
-            gl.domElement.addEventListener('webglcontextlost', (ev) => {
-              ev.preventDefault();
-              onFail?.('contexto WebGL perdido');
-            });
+            stopWatch.current?.();
+            stopWatch.current = watchContextLoss(gl.domElement, () => onFail?.('contexto WebGL perdido'));
           }}
         >
           <Hall
@@ -209,14 +258,20 @@ export default function FleetScene3D({
         </button>
       </div>
 
-      {selected ? <Detail unit={selected} nowMs={nowMs} demo={demo} /> : null}
+      {selected ? <Detail unit={selected} nowMs={nowMs} demo={demo} prefix={prefix} /> : null}
 
-      <SceneFoot layout={layout} reduced={still} />
+      <SceneFoot
+        layout={layout}
+        reduced={still || lastKnown}
+        prefix={prefix}
+        alertsUnavailable={alertsUnavailable}
+        alertsTruncatedAt={alertsTruncatedAt}
+      />
     </div>
   );
 }
 
-function Detail({ unit, nowMs, demo }: { unit: PlacedUnit; nowMs: number; demo: boolean }) {
+function Detail({ unit, nowMs, demo, prefix }: { unit: PlacedUnit; nowMs: number; demo: boolean; prefix: string }) {
   const s = unit.visual.state;
   const issues = issueLabels(unit.device);
   const rows = detailRows(unit.device);
@@ -225,8 +280,10 @@ function Detail({ unit, nowMs, demo }: { unit: PlacedUnit; nowMs: number; demo: 
       <h3 className="s3d__name">
         {unit.name} <span className={`mc-state mc-state--${s}`}>{STATE_LABEL[s]}</span>
       </h3>
+      {prefix ? <p className="s3d__note s3d__note--warn">{prefix}</p> : null}
       <p className="s3d__meta">
-        {unit.device.model ?? 'modelo não informado'} · leitura {readingAge(unit.device, nowMs)}
+        {unit.device.model ?? 'modelo não informado'} · {unit.stale ? 'última leitura' : 'leitura'}{' '}
+        {readingAge(unit.device, nowMs)}
         {demo ? ' · fictício' : ''}
       </p>
       {issues.length ? <p className="s3d__issues">{issues.join(', ')}</p> : null}
@@ -260,7 +317,19 @@ function Detail({ unit, nowMs, demo }: { unit: PlacedUnit; nowMs: number; demo: 
   );
 }
 
-function SceneFoot({ layout, reduced }: { layout: FleetLayout; reduced: boolean }) {
+function SceneFoot({
+  layout,
+  reduced,
+  prefix,
+  alertsUnavailable,
+  alertsTruncatedAt,
+}: {
+  layout: FleetLayout;
+  reduced: boolean;
+  prefix: string;
+  alertsUnavailable: boolean;
+  alertsTruncatedAt: number | null;
+}) {
   return (
     <div className="s3d__foot">
       <span className="mc-legend__item mc-legend__item--ok">NOMINAL</span>
@@ -273,6 +342,12 @@ function SceneFoot({ layout, reduced }: { layout: FleetLayout; reduced: boolean 
           ? `Pools (da telemetria): ${layout.pools.map((p) => `${p.label} · ${p.deviceIds.length}`).join(' | ')}`
           : 'Nenhum pool informado na telemetria: sem enlaces.'}
       </span>
+      {prefix ? <span className="s3d__foot-text s3d__foot-text--warn">{prefix}: ventoinhas e pulsos parados</span> : null}
+      {alertsUnavailable ? (
+        <span className="s3d__foot-text s3d__foot-text--warn">alertas indisponíveis agora: marcadores ocultos</span>
+      ) : alertsTruncatedAt ? (
+        <span className="s3d__foot-text">marcadores dos {alertsTruncatedAt} alertas mais recentes</span>
+      ) : null}
       {layout.unmatchedAlerts ? (
         <span className="s3d__foot-text">
           {layout.unmatchedAlerts} {layout.unmatchedAlerts === 1 ? 'alerta' : 'alertas'} sem máquina identificada (ver registro de eventos)

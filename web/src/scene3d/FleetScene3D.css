@@ -45,6 +45,13 @@
   font-family: var(--font-mono); font-size: 0.6875rem; color: var(--text-muted);
 }
 .s3d__foot-text { flex-basis: 100%; }
+.s3d__foot-text--warn { color: var(--amber); }
+/* Enlace perdido / quadro velho: aviso opaco sobre a cena, sempre em texto. */
+.s3d__signal {
+  position: absolute; left: 10px; top: 10px; z-index: 4; margin: 0; padding: 3px 8px; max-width: calc(100% - 120px);
+  font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; color: var(--amber);
+  background: var(--scene-overlay-bg, #0f1113); border: 1px solid var(--amber); border-radius: var(--radius);
+}
 
 @media (max-width: 640px) {
   .s3d__stage { height: 300px; min-height: 300px; }

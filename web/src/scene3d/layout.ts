@@ -3,7 +3,8 @@
 // o backend não mediu continua null e a cena simplesmente não desenha o efeito.
 import type { DeviceHealth, DeviceTelemetry, FleetAlert } from '../api/fleet';
 import { toFiniteNumber } from '../ui/format';
-import { deviceName, deviceState, type DeviceState } from '../mission/model';
+import { freshness } from '../telemetry/freshness';
+import { deviceName, deviceState, telemetryTs, type DeviceState } from '../mission/model';
 
 /** Campos que /api/axe-fleet/health envia de fato além do tipo base (inventário do backend). */
 export interface SceneTelemetry extends DeviceTelemetry {
@@ -167,8 +168,6 @@ export const UNIT_SIZE: Vec3 = [1, 0.36, 1];
 
 /** Acima disto as peças finas (ventoinha, aletas, componentes) somem: só caixas. */
 export const BOX_LOD_ABOVE = 100;
-/** Acima disto não há rótulo 3D por máquina, nem no hover. */
-export const LABELS_MAX = 40;
 
 export interface PlacedUnit {
   id: string;
@@ -185,6 +184,11 @@ export interface PlacedUnit {
   fanSpin: number;
   /** Hashrate / maior hashrate medido na frota; null se esta máquina não mediu. */
   hashFrac: number | null;
+  /**
+   * Leitura que não é ao vivo: ts velho (> STALE_AFTER_SEC), desconhecido/futuro, ou o
+   * enlace caiu (quadro da última leitura). Congela ventoinha e pulso e esmaece a máquina.
+   */
+  stale: boolean;
   /** Chave do pool (ver devicePool); null = sem enlace. */
   pool: string | null;
   alerts: FleetAlert[];
@@ -231,7 +235,8 @@ export interface FleetLayout {
   agentLinks: Link[];
   bounds: { min: Vec3; max: Vec3; center: Vec3; radius: number };
   lod: 'full' | 'box';
-  labels: boolean;
+  /** O quadro inteiro é a última leitura conhecida (enlace perdido ou quadro velho). */
+  lastKnown: boolean;
   unmatchedAlerts: number;
   counts: Record<DeviceState, number>;
 }
@@ -243,7 +248,13 @@ function stableOrder(devices: SceneDevice[]): SceneDevice[] {
 
 export function layoutFleet(
   devices: SceneDevice[],
-  opts: { alerts?: FleetAlert[]; agent?: AgentPresence | null } = {},
+  opts: {
+    alerts?: FleetAlert[];
+    agent?: AgentPresence | null;
+    /** Relógio para a idade de cada leitura; sem ele nenhuma máquina é marcada velha. */
+    nowMs?: number;
+    lastKnown?: boolean;
+  } = {},
 ): FleetLayout {
   const ordered = stableOrder(devices);
   const n = ordered.length;
@@ -271,6 +282,9 @@ export function layoutFleet(
     const t = device.telemetry ?? {};
     const h = toFiniteNumber(t.hashrate_hs, 0);
     const alerts = byDevice.get(device.id) ?? [];
+    // Cada leitura passa pelo mesmo crivo de idade do resto do v3 (freshness/STALE_AFTER_SEC).
+    const fresh = opts.nowMs == null ? 'live' : freshness(telemetryTs(device), opts.nowMs).state;
+    const stale = opts.lastKnown === true || (state !== 'nodata' && fresh !== 'live');
     return {
       id: device.id,
       name: deviceName(device),
@@ -280,9 +294,10 @@ export function layoutFleet(
       shelf,
       slot,
       position: [rx + (slot - (SLOTS_PER_SHELF - 1) / 2) * SLOT_PITCH, SHELF_Y0 + shelf * SHELF_PITCH, rz],
-      visual: stateVisual(state),
-      fanSpin: fanSpin(t.fan_rpm, state),
+      visual: stale ? { ...stateVisual(state), pulse: null, dim: true } : stateVisual(state),
+      fanSpin: stale ? 0 : fanSpin(t.fan_rpm, state),
       hashFrac: h == null || state === 'down' || state === 'nodata' ? null : maxHash > 0 ? h / maxHash : 0,
+      stale,
       pool: devicePool(device)?.key ?? null,
       alerts,
       alertLevel: alerts.length ? worstSeverity(alerts) : null,
@@ -401,16 +416,23 @@ export function layoutFleet(
     agentLinks,
     bounds: { min, max, center, radius },
     lod: n > BOX_LOD_ABOVE ? 'box' : 'full',
-    labels: n <= LABELS_MAX,
+    lastKnown: opts.lastKnown === true,
     unmatchedAlerts: unmatched,
     counts,
   };
 }
 
 /** Resumo para aria-label do canvas: o estado nunca fica só na cor. */
-export function sceneSummary(layout: FleetLayout, demo = false): string {
+export function sceneSummary(layout: FleetLayout, demo = false, signal = ''): string {
   const c = layout.counts;
   const n = layout.units.length;
   const parts = [`${c.ok} nominal`, `${c.warn} em atenção`, `${c.down} offline`, `${c.nodata} sem dados`];
-  return `${demo ? 'DEMONSTRAÇÃO, dados fictícios. ' : ''}Vista 3D: ${n} ${n === 1 ? 'máquina' : 'máquinas'}, ${parts.join(', ')}`;
+  return `${demo ? 'DEMONSTRAÇÃO, dados fictícios. ' : ''}${signal ? `${signal}. ` : ''}Vista 3D: ${n} ${
+    n === 1 ? 'máquina' : 'máquinas'
+  }, ${parts.join(', ')}`;
+}
+
+/** "última leitura · quadro há X" quando o quadro não é ao vivo; '' quando é. */
+export function signalPrefix(lastKnown: boolean, frameAge: string): string {
+  return lastKnown ? `última leitura · quadro ${frameAge}` : '';
 }
