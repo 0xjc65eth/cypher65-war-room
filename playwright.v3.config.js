@@ -62,5 +62,15 @@ export default defineConfig({
       grep: /@mobile/,
       use: { browserName: 'chromium', viewport: { width: 375, height: 812 } },
     },
+    {
+      // 3D fleet view (tests/e2e-v3/telemetry-3d.spec.js): headless WebGL via SwiftShader,
+      // only for @webgl specs so the other projects keep the default GPU flags.
+      name: 'chromium-webgl',
+      grep: /@webgl/,
+      use: {
+        browserName: 'chromium',
+        launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
+      },
+    },
   ],
 });

@@ -1,0 +1,366 @@
+/**
+ * CYPHER65 War Room — E2E for the 3D fleet view at /v3/equipamentos/telemetria.
+ *
+ * Runs ONLY in the `chromium-webgl` project (playwright.v3.config.js, tag
+ * @webgl): headless Chromium with SwiftShader so WebGL works without a GPU.
+ * Served by the poller-free Flask server, so the real strict /v3 CSP applies
+ * (Vite dev/preview do not send it). Every request is intercepted:
+ * /api/snapshot, /api/axe-fleet/health, /api/axe-fleet/devices/<id>/chart-data
+ * and /api/alerts come from fixtures; any other /api/* or external URL fails.
+ * withCspGuard fails any test that triggers a CSP violation.
+ *
+ * Selector contract proposed to `anatomy` (3D view author):
+ *   toggle      role=group "Visualização", buttons "2D" / "3D" with aria-pressed
+ *               (testids mc-view-2d / mc-view-3d)
+ *   container   [data-testid=fleet-3d], data-ready="true" after the first frame,
+ *               data-picks='[{"id","x","y"}]' (CSS px relative to the canvas)
+ *   list        in 3D, buttons with the same aria-label as the 2D matrix cells
+ *               ("<name>: <STATE> (<issues>)"), aria-pressed on the selected one
+ *   detail      role=region "Máquina <name>" (testid fleet-3d-detail)
+ *   fallback    role=status containing "WebGL indisponível" (testid fleet-3d-fallback)
+ *   demo        [data-testid=demo-badge] "DEMONSTRAÇÃO" when ?demo=1
+ *
+ * The 2D tests (first describe) pass on the current base. The 3D group is EXPECTED TO FAIL
+ * until the 3D branch lands; it is intentionally NOT skipped, so the gate stays honest.
+ * Fixture values are test data only.
+ */
+import { test as base, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { withCspGuard } from './support/csp-guard.js';
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
+const SNAPSHOT = fixture('snapshot-fresh.json');
+const HEALTH = fixture('fleet-health.json');
+const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
+const ROUTE = '/v3/equipamentos/telemetria';
+
+const NOMINAL = HEALTH.device_health[0]; // E2E Gamma Sala
+const HOT = HEALTH.device_health[1]; // E2E Supra Quente (ATENÇÃO, temperatura alta)
+const OFFLINE = HEALTH.device_health[2]; // E2E Ultra Garagem
+
+function nowSec() {
+  return Math.floor(Date.now() / 1000);
+}
+
+function healthBody() {
+  const body = structuredClone(HEALTH);
+  delete body._comment;
+  const now = nowSec();
+  for (const d of body.device_health) {
+    const t = d.telemetry || {};
+    if (typeof t._age_sec === 'number') {
+      t.ts = now - t._age_sec;
+      d.last_seen = t.ts;
+    }
+    delete t._age_sec;
+  }
+  return JSON.stringify(body);
+}
+
+function snapshotBody() {
+  const body = structuredClone(SNAPSHOT);
+  delete body._comment;
+  body.ts = nowSec();
+  if (body.worker) body.worker.lastSubmission = body.ts - 20;
+  for (const d of body.axe_fleet || []) d.ts = body.ts;
+  return JSON.stringify(body);
+}
+
+function chartBody(deviceId) {
+  const now = nowSec();
+  const device = HEALTH.device_health.find((d) => d.id === deviceId);
+  const t = device?.telemetry || {};
+  const ts = [now - 90, now - 60, now - 30];
+  const keep = (v) => (typeof v === 'number' ? [v, v, v] : [null, null, null]);
+  return JSON.stringify({
+    device_id: deviceId,
+    device_name: device?.name,
+    count: ts.length,
+    series: { ts, hashrate_hs: keep(t.hashrate_hs), temperature: keep(t.temperature), power_watts: keep(t.power_watts) },
+  });
+}
+
+const ALERTS = () =>
+  JSON.stringify({
+    alerts: [{ id: 1, ts: nowSec() - 60, severity: 'WARN', message: `${HOT.name}: temperatura do ASIC 70.7 °C`, device_id: HOT.id }],
+  });
+
+const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body });
+
+const test = withCspGuard(base).extend({
+  /** No webgl: init script makes getContext('webgl'|'webgl2'|'experimental-webgl') return null. */
+  noWebgl: [false, { option: true }],
+  net: [
+    async ({ page, baseURL, noWebgl }, use) => {
+      const origin = new URL(baseURL).origin;
+      const state = { unexpected: [], pageErrors: [], hits: {} };
+      const hit = (k) => (state.hits[k] = (state.hits[k] || 0) + 1);
+      page.on('pageerror', (err) => state.pageErrors.push(String(err)));
+      if (noWebgl) {
+        await page.addInitScript(() => {
+          const orig = HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext = function getContext(type, ...rest) {
+            if (/webgl/i.test(String(type))) return null;
+            return orig.call(this, type, ...rest);
+          };
+          if (typeof OffscreenCanvas !== 'undefined') {
+            const origOff = OffscreenCanvas.prototype.getContext;
+            OffscreenCanvas.prototype.getContext = function getContext(type, ...rest) {
+              if (/webgl/i.test(String(type))) return null;
+              return origOff.call(this, type, ...rest);
+            };
+          }
+        });
+      }
+      await page.route('**/*', async (route) => {
+        const url = new URL(route.request().url());
+        if (FONT_HOSTS.has(url.hostname)) return route.abort();
+        if (url.origin !== origin) {
+          state.unexpected.push(url.href);
+          return route.abort();
+        }
+        const p = url.pathname;
+        if (p === '/api/snapshot') return hit('snapshot'), json(route, snapshotBody());
+        if (p === '/api/axe-fleet/health') return hit('health'), json(route, healthBody());
+        if (p === '/api/alerts') return hit('alerts'), json(route, ALERTS());
+        const chart = p.match(/^\/api\/axe-fleet\/devices\/([^/]+)\/chart-data$/);
+        if (chart) return hit('chart'), json(route, chartBody(decodeURIComponent(chart[1])));
+        if (p.startsWith('/api/')) {
+          state.unexpected.push(url.href);
+          return json(route, '{}', 404);
+        }
+        if (p.startsWith('/v3') || p === '/favicon.ico') return route.continue();
+        state.unexpected.push(url.href);
+        return route.abort();
+      });
+      await use(state);
+      expect(state.unexpected, 'requisições fora do permitido').toEqual([]);
+      expect(state.pageErrors, 'erros de JS na página').toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+// ---- locators -------------------------------------------------------------
+const viewGroup = (page) => page.getByRole('group', { name: 'Visualização' });
+const viewBtn = (page, name) => viewGroup(page).getByRole('button', { name, exact: true });
+const fleet3d = (page) => page.getByTestId('fleet-3d');
+const matrix = (page) => page.getByRole('region', { name: 'Matriz da frota' });
+const detail = (page, d) => page.getByRole('region', { name: `Máquina ${d.name}` });
+const cellLabel = (d, state, issues = '') => `${d.name}: ${state}${issues ? ` (${issues})` : ''}`;
+
+async function openTelemetry(page, query = '') {
+  const res = await page.goto(`${ROUTE}${query}`);
+  expect(res.headers()['content-security-policy']).toContain("script-src 'self';");
+  await expect(page.getByText('SINAL ADQUIRIDO')).toBeVisible();
+}
+
+async function switchTo3d(page) {
+  await viewBtn(page, '3D').click();
+  await expect(viewBtn(page, '3D')).toHaveAttribute('aria-pressed', 'true');
+  await expect(fleet3d(page)).toHaveAttribute('data-ready', 'true', { timeout: 20000 });
+}
+
+/** Distinct colours / spread of the canvas as rendered on screen (no toDataURL, no deps). */
+async function canvasPixelStats(page, canvas) {
+  const png = (await canvas.screenshot()).toString('base64');
+  return page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const off = new OffscreenCanvas(bmp.width, bmp.height);
+    const ctx = off.getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+    const { data } = ctx.getImageData(0, 0, bmp.width, bmp.height);
+    const colours = new Set();
+    let min = 255 * 3;
+    let max = 0;
+    for (let i = 0; i < data.length; i += 4 * 7) {
+      const sum = data[i] + data[i + 1] + data[i + 2];
+      colours.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+      if (sum < min) min = sum;
+      if (sum > max) max = sum;
+    }
+    return { width: bmp.width, height: bmp.height, colours: colours.size, spread: max - min };
+  }, png);
+}
+
+/** Click the device on the canvas using the container's data-picks (screen coords). */
+async function clickDeviceOnCanvas(page, deviceId) {
+  const canvas = fleet3d(page).locator('canvas');
+  await expect
+    .poll(async () => JSON.parse((await fleet3d(page).getAttribute('data-picks')) || '[]').some((p) => p.id === deviceId))
+    .toBe(true);
+  const picks = JSON.parse(await fleet3d(page).getAttribute('data-picks'));
+  const target = picks.find((p) => p.id === deviceId);
+  await canvas.click({ position: { x: target.x, y: target.y } });
+}
+
+async function expectDetailValues(page, d) {
+  const region = detail(page, d);
+  await expect(region).toBeVisible();
+  await expect(region).toContainText(d.model);
+  // valores reais da fixture (hashrate 1.22e12 → "1.22 TH/s"; °C e W com uma casa)
+  const hs = (d.telemetry.hashrate_hs / 1e12).toFixed(2);
+  await expect(region).toContainText(new RegExp(`${hs}\\s*TH/s`));
+  await expect(region).toContainText(d.telemetry.temperature.toFixed(1));
+  await expect(region).toContainText(d.telemetry.power_watts.toFixed(1));
+}
+
+// ===========================================================================
+// 2D (current base): must PASS now. Guards the default view and the fixtures.
+// ===========================================================================
+test.describe('telemetria 2D (base atual)', { tag: '@webgl' }, () => {
+  test('ambiente: WebGL disponível no projeto chromium-webgl (SwiftShader) sob a CSP /v3', async ({ page }) => {
+    await openTelemetry(page);
+    const gl = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      const ctx = c.getContext('webgl2') || c.getContext('webgl');
+      if (!ctx) return null;
+      const dbg = ctx.getExtension('WEBGL_debug_renderer_info');
+      return { version: ctx.getParameter(ctx.VERSION), renderer: dbg ? ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'n/a' };
+    });
+    expect(gl, 'WebGL indisponível no runner: confira os launchOptions do projeto').not.toBeNull();
+  });
+
+  test.describe('sem WebGL (init script)', () => {
+    test.use({ noWebgl: true });
+    test('o desligamento de WebGL do teste funciona', async ({ page }) => {
+      await openTelemetry(page);
+      expect(await page.evaluate(() => document.createElement('canvas').getContext('webgl2'))).toBeNull();
+      await expect(matrix(page)).toBeVisible();
+    });
+  });
+
+  test('2D é o padrão: matriz com estados escritos e detalhe com valores da fixture', async ({ page, net }) => {
+    await openTelemetry(page);
+    await expect(matrix(page)).toBeVisible();
+    await expect(matrix(page).getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') })).toBeVisible();
+    await expect(matrix(page).getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') })).toBeVisible();
+    await expect(page.getByTestId('fleet-3d')).toHaveCount(0);
+    await matrix(page).getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') }).click();
+    await expect(detail(page, HOT)).toContainText(HOT.model);
+    expect(net.hits.health).toBeGreaterThan(0);
+    expect(net.hits.alerts).toBeGreaterThan(0);
+  });
+});
+
+// ===========================================================================
+// 3D view — EXPECTED TO FAIL on base claude/v3-console-d @ 41ef0ea (no 3D yet).
+// Do not skip: the CTO runs this after the 3D branch is integrated.
+// ===========================================================================
+test.describe('telemetria 3D (exige a branch 3D)', { tag: '@webgl' }, () => {
+  test('toggle 2D|3D: 2D por padrão; 3D desenha um canvas não uniforme sob a CSP', async ({ page, csp }) => {
+    await openTelemetry(page);
+    await expect(viewBtn(page, '2D')).toHaveAttribute('aria-pressed', 'true');
+    await expect(viewBtn(page, '3D')).toHaveAttribute('aria-pressed', 'false');
+    await expect(matrix(page)).toBeVisible();
+
+    await switchTo3d(page);
+    const canvas = fleet3d(page).locator('canvas');
+    await expect(canvas).toBeVisible();
+    const box = await canvas.boundingBox();
+    expect(box.width).toBeGreaterThan(200);
+    expect(box.height).toBeGreaterThan(150);
+    const px = await canvasPixelStats(page, canvas);
+    expect(px.colours, `canvas uniforme: ${JSON.stringify(px)}`).toBeGreaterThan(8);
+    expect(px.spread).toBeGreaterThan(40);
+    expect(csp.all()).toEqual([]);
+  });
+
+  test('clicar numa máquina no canvas seleciona e abre o detalhe com os valores reais', async ({ page }) => {
+    await openTelemetry(page);
+    await switchTo3d(page);
+    await clickDeviceOnCanvas(page, HOT.id);
+    await expectDetailValues(page, HOT);
+    await expect(detail(page, HOT)).toContainText('ATENÇÃO');
+    await expect(detail(page, HOT)).toContainText('temperatura alta');
+
+    await clickDeviceOnCanvas(page, NOMINAL.id);
+    await expectDetailValues(page, NOMINAL);
+  });
+
+  test('estados offline/atenção expressos em texto e aria, não só cor', async ({ page }) => {
+    await openTelemetry(page);
+    await switchTo3d(page);
+    const view = fleet3d(page);
+    await expect(page.getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') }).first()).toBeAttached();
+    await expect(page.getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') }).first()).toBeAttached();
+    // dentro da própria vista 3D (lista acessível/legenda), não só na tabela 2D escondida
+    await expect(view.getByText(/OFFLINE/).first()).toBeAttached();
+    await expect(view.getByText(/ATENÇÃO/).first()).toBeAttached();
+  });
+
+  test('seleção feita em 3D continua ao voltar para 2D', async ({ page }) => {
+    await openTelemetry(page);
+    await switchTo3d(page);
+    await clickDeviceOnCanvas(page, OFFLINE.id);
+    await expect(detail(page, OFFLINE)).toBeVisible();
+
+    await viewBtn(page, '2D').click();
+    await expect(viewBtn(page, '2D')).toHaveAttribute('aria-pressed', 'true');
+    await expect(fleet3d(page)).toHaveCount(0);
+    await expect(matrix(page).getByRole('button', { name: cellLabel(OFFLINE, 'OFFLINE') })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(detail(page, OFFLINE)).toBeVisible();
+  });
+
+  test('teclado: lista acessível em 3D seleciona a máquina', async ({ page }) => {
+    await openTelemetry(page);
+    await switchTo3d(page);
+    const btn = fleet3d(page).getByRole('button', { name: cellLabel(HOT, 'ATENÇÃO', 'temperatura alta') });
+    await btn.focus();
+    await page.keyboard.press('Enter');
+    await expect(btn).toHaveAttribute('aria-pressed', 'true');
+    await expectDetailValues(page, HOT);
+  });
+
+  test.describe('sem WebGL', () => {
+    test.use({ noWebgl: true });
+    test('pedir 3D sem WebGL cai em 2D com aviso', async ({ page }) => {
+      await openTelemetry(page);
+      // aceita tanto "botão 3D desabilitado" quanto "clicar e voltar para 2D"
+      const btn3d = viewBtn(page, '3D');
+      if (await btn3d.isEnabled()) await btn3d.click();
+      const notice = page.getByTestId('fleet-3d-fallback');
+      await expect(notice).toBeVisible();
+      await expect(notice).toHaveAttribute('role', 'status');
+      await expect(notice).toContainText('WebGL indisponível');
+      await expect(viewBtn(page, '2D')).toHaveAttribute('aria-pressed', 'true');
+      await expect(matrix(page)).toBeVisible();
+      await expect(fleet3d(page).locator('canvas')).toHaveCount(0);
+    });
+  });
+
+  test('?demo=1 mostra o selo DEMONSTRAÇÃO persistente (2D e 3D)', async ({ page }) => {
+    await openTelemetry(page, '?demo=1');
+    const badge = page.getByTestId('demo-badge');
+    await expect(badge).toHaveText(/DEMONSTRAÇÃO/);
+    await switchTo3d(page);
+    await expect(badge).toBeVisible();
+    await viewBtn(page, '2D').click();
+    await expect(badge).toBeVisible();
+  });
+
+  test.describe('mobile 390×844', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    test('3D cabe na tela, sem rolagem horizontal, e o toque seleciona', async ({ page }) => {
+      await openTelemetry(page);
+      await switchTo3d(page);
+      const box = await fleet3d(page).locator('canvas').boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390 + 1);
+      const widths = await page.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth]);
+      expect(Math.max(...widths)).toBeLessThanOrEqual(390);
+      const px = await canvasPixelStats(page, fleet3d(page).locator('canvas'));
+      expect(px.colours).toBeGreaterThan(8);
+
+      const picks = JSON.parse((await fleet3d(page).getAttribute('data-picks')) || '[]');
+      const target = picks.find((p) => p.id === HOT.id);
+      expect(target, 'data-picks sem a máquina').toBeTruthy();
+      await fleet3d(page).locator('canvas').tap({ position: { x: target.x, y: target.y } });
+      await expect(detail(page, HOT)).toBeVisible();
+    });
+  });
+});
