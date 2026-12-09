@@ -96,6 +96,22 @@ def test_network_calls_only_through_api_client():
     assert not offenders, offenders
 
 
+INLINE_STYLE_OR_HTML = re.compile(
+    r"dangerouslySetInnerHTML|\.innerHTML\s*=|insertAdjacentHTML|setAttribute\(\s*['\"`]style"
+    r"|createElement\(\s*['\"`]style|<style[\s>]|\.cssText\s*="
+)
+
+
+def test_no_inline_style_or_html_injection_in_web_src():
+    """Keeps the door open to dropping style-src 'unsafe-inline' from the v3
+    CSP: React ``style={...}`` props go through CSSOM and are fine; injected
+    <style> elements, style attributes and raw HTML are not."""
+    offenders = [
+        str(f.relative_to(ROOT)) for f in _sources() if INLINE_STYLE_OR_HTML.search(f.read_text())
+    ]
+    assert not offenders, offenders
+
+
 def test_api_client_is_get_only():
     text = CLIENT.read_text()
     assert "method: 'GET'" in text
